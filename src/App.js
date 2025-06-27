@@ -1,4 +1,5 @@
 import "bootstrap/dist/css/bootstrap.min.css";
+import "./App.css";
 import CreateGifButton from "./components/CreateGifButton";
 import Gif from "./components/Gif";
 import gifshot from "gifshot";
@@ -16,6 +17,7 @@ function App() {
   const [showUploadedImage, setShowUploadedImage] = useState(false);
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
   const [showGif, setShowGif] = useState(false);
+  const [isCreatingGif, setIsCreatingGif] = useState(false);
 
   const handleImageUpload = (event) => {
     const reader = new FileReader();
@@ -60,6 +62,7 @@ function App() {
   };
 
   const handleGifCreation = () => {
+    setIsCreatingGif(true);
     const image = imageRef.current;
     const sunglasses = sunglassesRef.current;
     const imageRect = image.getBoundingClientRect();
@@ -111,6 +114,7 @@ function App() {
         sampleInterval: 10,
       },
       function (result) {
+        setIsCreatingGif(false);
         if (result.error) {
           console.error("An error occurred: ", result.errorMsg);
           return;
@@ -123,19 +127,71 @@ function App() {
     );
   };
 
+  const handleDownload = () => {
+    const link = document.createElement('a');
+    link.href = gifSrc;
+    link.download = 'deal-with-it.gif';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const resetApp = () => {
+    setimageSrc(null);
+    setGifSrc(null);
+    setShowUploadedImage(false);
+    setShowCreateGifButton(false);
+    setShowGif(false);
+    setIsCreatingGif(false);
+  };
+
   return (
     <div className="App">
-      <ImageUpload onUpload={handleImageUpload} />
-      <div width={imageWidth}>
+      <div className="app-header">
+        <h1 className="app-title">Deal With It</h1>
+        <p className="app-subtitle">Create awesome "deal with it" GIFs with sunglasses</p>
+      </div>
+
+      <div className="main-container">
+        {!showUploadedImage && !showGif && (
+          <ImageUpload onUpload={handleImageUpload} />
+        )}
+
         {showUploadedImage && (
-          <div style={{ position: "relative", width: "100%", height: "100%" }}>
-            <UploadedImage ref={imageRef} src={imageSrc} width={imageWidth} />
-            <Sunglasses ref={sunglassesRef} width={imageWidth / 2} />
+          <div className="image-container fade-in">
+            <div className="image-preview" style={{ position: "relative", width: "100%", height: "100%" }}>
+              <UploadedImage ref={imageRef} src={imageSrc} width={imageWidth} />
+              <Sunglasses ref={sunglassesRef} width={imageWidth / 2} />
+            </div>
+          </div>
+        )}
+
+        {showCreateGifButton && (
+          <CreateGifButton 
+            onClick={handleGifCreation} 
+            disabled={isCreatingGif}
+            isLoading={isCreatingGif}
+          />
+        )}
+
+        {isCreatingGif && (
+          <div className="loading-spinner"></div>
+        )}
+
+        {showGif && (
+          <div className="gif-result-card">
+            <Gif src={gifSrc} />
+            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button className="download-button" onClick={handleDownload}>
+                ⬇ Download GIF
+              </button>
+              <button className="create-gif-button" onClick={resetApp}>
+                🔄 Create Another
+              </button>
+            </div>
           </div>
         )}
       </div>
-      {showCreateGifButton && <CreateGifButton onClick={handleGifCreation} />}
-      {showGif && <Gif src={gifSrc} />}
     </div>
   );
 }
