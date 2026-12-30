@@ -63,8 +63,8 @@ Read `README.md` first for what the app does and how to run it.
   are distances from the container's right and bottom edges (so `0`, not the width and height), and
   bounds need `snappable`. Handles render where `<Moveable>` is in the tree, so keep it outside any
   `overflow: hidden` element or the handles on the edges get clipped and can't be grabbed.
-- The sunglasses are drawn with `imageSmoothingEnabled = false` so the pixel art stays crisp when
-  scaled up. Keep smoothing on for the photo.
+- The sunglasses are scaled up nearest-neighbor in `encodeGif.ts` so the pixel art stays crisp.
+  Keep smoothing on for the photo (the canvas default).
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns

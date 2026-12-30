@@ -25,22 +25,17 @@ export function slideTops(endTop: number, height: number): number[] {
 }
 
 /** Draws an image at a given size and reads back its pixels. */
-function pixels(
-  image: CanvasImageSource,
-  size: Size,
-  options: { background?: string; smooth: boolean },
-): Pixels {
+function pixels(image: CanvasImageSource, size: Size, background?: string): Pixels {
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   // Browsers return null when a canvas is bigger than they allow (iOS Safari: ~16.7M pixels).
   if (!ctx) throw new Error(`The browser can't draw a ${size.width}×${size.height} image`);
-  if (options.background) {
-    ctx.fillStyle = options.background;
+  if (background) {
+    ctx.fillStyle = background;
     ctx.fillRect(0, 0, size.width, size.height);
   }
-  ctx.imageSmoothingEnabled = options.smooth;
   ctx.drawImage(image, 0, 0, size.width, size.height);
   return {
     width: size.width,
@@ -84,14 +79,13 @@ export async function makeGif(
   };
   const job: GifJob = {
     // GIFs have no partial transparency, so transparent parts of a photo become white.
-    background: pixels(photo, output, { background: "white", smooth: true }),
+    background: pixels(photo, output, "white"),
     // At their own small size; the encoder scales them up, so no canvas is ever as big as they are
     // in a large GIF.
-    sunglasses: pixels(
-      sunglasses,
-      { width: sunglasses.naturalWidth, height: sunglasses.naturalHeight },
-      { smooth: false },
-    ),
+    sunglasses: pixels(sunglasses, {
+      width: sunglasses.naturalWidth,
+      height: sunglasses.naturalHeight,
+    }),
     glassesSize,
     x: sunglassesBox.x * scale,
     tops: slideTops(sunglassesBox.y * scale, glassesSize.height),

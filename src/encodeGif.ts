@@ -15,7 +15,7 @@ export type GifJob = {
    * scaled to `glassesSize` here, not on a canvas, so a big GIF never needs a huge canvas.
    */
   sunglasses: Pixels;
-  /** The sunglasses' size in the GIF, in GIF pixels. */
+  /** The sunglasses' size in the GIF, in whole GIF pixels. */
   glassesSize: { width: number; height: number };
   /** The sunglasses' left edge, in GIF pixels. */
   x: number;
@@ -40,28 +40,22 @@ export function mergeFrames(tops: number[], frameMs: number, offScreen: (top: nu
   return frames;
 }
 
-export function encodeGif(job: GifJob): Uint8Array {
-  const { background, sunglasses, x, tops, frameMs } = job;
+export function encodeGif({
+  background,
+  sunglasses,
+  glassesSize,
+  x,
+  tops,
+  frameMs,
+}: GifJob): Uint8Array {
   const { width, height } = background;
-  const glassesWidth = Math.max(1, Math.round(job.glassesSize.width));
-  const glassesHeight = Math.max(1, Math.round(job.glassesSize.height));
+  const { width: glassesWidth, height: glassesHeight } = glassesSize;
   const sx = Math.round(x);
   const rows = (top: number) => ({
     from: Math.max(0, Math.round(top)),
     to: Math.min(height, Math.round(top) + glassesHeight),
   });
   const offScreen = (top: number) => rows(top).from >= rows(top).to;
-  // Which pixel of the sunglasses image lands on (gx, gy) of the scaled sunglasses: the nearest
-  // one, like a canvas with smoothing off, so the pixel art stays crisp.
-  const sourceColumn = Array.from({ length: glassesWidth }, (_, gx) =>
-    Math.min(sunglasses.width - 1, Math.floor(((gx + 0.5) * sunglasses.width) / glassesWidth)),
-  );
-  const sourceRow = Array.from({ length: glassesHeight }, (_, gy) =>
-    Math.min(sunglasses.height - 1, Math.floor(((gy + 0.5) * sunglasses.height) / glassesHeight)),
-  );
-  const source = (gx: number, gy: number) => sourceRow[gy] * sunglasses.width + sourceColumn[gx];
-  const opaque = (i: number) => sunglasses.data[i * 4 + 3] >= 128;
-
   // One palette for the whole GIF. The sunglasses get their own exact colors (they're a tiny part
   // of the picture, so reducing everything together would drop black). The photo gets the rest,
   // minus one slot that means "transparent".
@@ -73,16 +67,36 @@ export function encodeGif(job: GifJob): Uint8Array {
   const palette = [...photoPalette, ...glassesPalette, [0, 0, 0]];
   const transparentIndex = palette.length - 1;
 
+  // The sunglasses at their size in the GIF, as palette indexes, or -1 where they're transparent.
+  // Each pixel takes the nearest pixel of the image, like a canvas with smoothing off, so the pixel
+  // art stays crisp.
+  const scaled = new Int16Array(glassesWidth * glassesHeight);
+  for (let gy = 0; gy < glassesHeight; gy++) {
+    const row = Math.min(
+      sunglasses.height - 1,
+      Math.floor(((gy + 0.5) * sunglasses.height) / glassesHeight),
+    );
+    for (let gx = 0; gx < glassesWidth; gx++) {
+      const column = Math.min(
+        sunglasses.width - 1,
+        Math.floor(((gx + 0.5) * sunglasses.width) / glassesWidth),
+      );
+      const i = row * sunglasses.width + column;
+      scaled[gy * glassesWidth + gx] = sunglasses.data[i * 4 + 3] >= 128 ? glasses[i] : -1;
+    }
+  }
+
   // What the GIF currently shows, as palette indexes.
   const shown = new Uint8Array(photo);
   // Which palette index a pixel should have with the sunglasses' top edge at `top`.
   const colorAt = (px: number, py: number, top: number) => {
     const gx = px - sx;
     const gy = py - Math.round(top);
-    if (gx < 0 || gx >= glassesWidth || gy < 0 || gy >= glassesHeight)
-      return photo[py * width + px];
-    const i = source(gx, gy);
-    return opaque(i) ? glasses[i] : photo[py * width + px];
+    const color =
+      gx >= 0 && gx < glassesWidth && gy >= 0 && gy < glassesHeight
+        ? scaled[gy * glassesWidth + gx]
+        : -1;
+    return color >= 0 ? color : photo[py * width + px];
   };
 
   const gif = GIFEncoder();
