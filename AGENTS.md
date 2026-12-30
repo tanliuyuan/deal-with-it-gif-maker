@@ -102,7 +102,7 @@ Read `README.md` first for what the app does and how to run it.
 - The site has a light and a dark theme, picked by the system setting (`prefers-color-scheme`). All
   colors are CSS variables at the top of `App.css`, with the dark values in the media query below
   them; use those variables for new colors (no inline colors in components). `color-scheme: light
-  dark` is what keeps browsers' automatic dark modes (iOS, Chrome) from darkening the page
+dark` is what keeps browsers' automatic dark modes (iOS, Chrome) from darkening the page
   themselves, which hid the gradient title. Check both themes when changing the look (puppeteer's
   `emulateMediaFeatures`, plus CDP `Emulation.setAutoDarkModeOverride` for the automatic one).
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
