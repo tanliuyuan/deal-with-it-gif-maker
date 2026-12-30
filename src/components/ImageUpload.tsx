@@ -1,36 +1,35 @@
-import React, { useState } from "react";
+import { useState, type ChangeEvent, type DragEvent } from "react";
 
-const ImageUpload = ({ onUpload }) => {
+type Props = {
+  onUpload: (file: File | undefined) => void;
+};
+
+const ImageUpload = ({ onUpload }: Props) => {
   const [isDragOver, setIsDragOver] = useState(false);
 
-  const handleDragOver = (e) => {
+  const handleDragOver = (e: DragEvent) => {
     e.preventDefault();
     setIsDragOver(true);
   };
 
-  const handleDragLeave = (e) => {
+  const handleDragLeave = (e: DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
   };
 
-  const handleDrop = (e) => {
+  const handleDrop = (e: DragEvent) => {
     e.preventDefault();
     setIsDragOver(false);
-    
+
     const files = e.dataTransfer.files;
     if (files.length > 0) {
-      const event = {
-        target: {
-          files: files
-        }
-      };
-      onUpload(event);
+      onUpload(files[0]);
     }
   };
 
   return (
-    <div 
-      className={`upload-card ${isDragOver ? 'drag-over' : ''}`}
+    <div
+      className={`upload-card ${isDragOver ? "drag-over" : ""}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -39,7 +38,7 @@ const ImageUpload = ({ onUpload }) => {
         <input
           className="file-input"
           type="file"
-          onChange={onUpload}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => onUpload(e.target.files?.[0])}
           accept="image/*"
           id="file-upload"
         />
@@ -48,20 +47,24 @@ const ImageUpload = ({ onUpload }) => {
           Choose Your Photo
         </label>
       </div>
-      <p style={{ 
-        marginTop: '1.5rem', 
-        color: '#4a5568', 
-        fontSize: '1rem',
-        fontWeight: '500'
-      }}>
+      <p
+        style={{
+          marginTop: "1.5rem",
+          color: "#4a5568",
+          fontSize: "1rem",
+          fontWeight: "500",
+        }}
+      >
         or drag and drop an image here
       </p>
-      <p style={{ 
-        marginTop: '0.5rem', 
-        color: '#718096', 
-        fontSize: '0.9rem',
-        fontWeight: '400'
-      }}>
+      <p
+        style={{
+          marginTop: "0.5rem",
+          color: "#718096",
+          fontSize: "0.9rem",
+          fontWeight: "400",
+        }}
+      >
         Supports JPG, PNG, GIF
       </p>
     </div>
