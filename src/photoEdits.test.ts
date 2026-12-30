@@ -2,11 +2,13 @@ import {
   clampToPhoto,
   cropPixels,
   flip,
+  isSquareCrop,
   isUnedited,
   NO_EDITS,
   rotate,
   rotatedSize,
   squareCrop,
+  squareCropAt,
   type Edits,
   type Rect,
 } from "./photoEdits";
@@ -91,4 +93,22 @@ test("a crop that strays off the photo is pulled back inside", () => {
     height: 0.3,
   });
   expect(clampToPhoto({ x: 0, y: 0, width: 2, height: 0 }).width).toBe(1);
+});
+
+test("a square crop dragged too wide stays square and inside the photo", () => {
+  const size = { width: 400, height: 300 };
+  // 0.9 of the width would be 360px, taller than the photo.
+  const crop = squareCropAt(size, { x: 0.05, y: 0, width: 0.9 });
+  expect(cropPixels(size, crop)).toEqual({ x: 20, y: 0, width: 300, height: 300 });
+  expect(isSquareCrop(size, crop)).toBe(true);
+});
+
+test("knows a square crop when it sees one", () => {
+  const size = { width: 400, height: 300 };
+  expect(isSquareCrop(size, squareCrop(size))).toBe(true);
+  expect(isSquareCrop(size, { x: 0, y: 0, width: 0.5, height: 0.5 })).toBe(false);
+  // The whole photo isn't a square crop, even when the photo is square.
+  expect(isSquareCrop({ width: 300, height: 300 }, { x: 0, y: 0, width: 1, height: 1 })).toBe(
+    false,
+  );
 });

@@ -67,6 +67,25 @@ export function squareCrop(image: Size): Rect {
   return tidy({ x: (1 - width) / 2, y: (1 - height) / 2, width, height });
 }
 
+/**
+ * A square crop at (x, y) that is `width` wide, kept exactly square in the photo's pixels and
+ * inside the photo. The width is clamped first and the height derived from it, so clamping can't
+ * stretch it out of square.
+ */
+export function squareCropAt(image: Size, { x, y, width }: Pick<Rect, "x" | "y" | "width">): Rect {
+  // The widest a square can be, as a fraction of the width, and the smallest any crop can be.
+  const widest = Math.min(1, image.height / image.width);
+  const narrowest = Math.max(0.01, (0.01 * image.height) / image.width);
+  const w = Math.min(widest, Math.max(narrowest, width));
+  return clampToPhoto({ x, y, width: w, height: (w * image.width) / image.height });
+}
+
+/** Whether a crop is square in the photo's pixels (within a pixel) and not the whole photo. */
+export function isSquareCrop(image: Size, crop: Rect): boolean {
+  const whole = crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
+  return !whole && Math.abs(crop.width * image.width - crop.height * image.height) <= 1;
+}
+
 /** The cropped area in pixels on an image of this size, rounded to whole pixels. */
 export function cropPixels(image: Size, crop: Rect) {
   const x = Math.round(crop.x * image.width);

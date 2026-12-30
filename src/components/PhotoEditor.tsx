@@ -5,11 +5,13 @@ import {
   clampToPhoto,
   flip,
   FULL,
+  isSquareCrop,
   NO_EDITS,
   renderPreview,
   rotate,
   rotatedSize,
   squareCrop,
+  squareCropAt,
   type Edits,
 } from "../photoEdits";
 
@@ -25,15 +27,20 @@ type Shape = "free" | "square";
 
 /** Rotate, flip and crop the photo. Shows the rotated photo with a crop box on top. */
 const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) => {
+  const natural = { width: photo.naturalWidth, height: photo.naturalHeight };
   const [edits, setEdits] = useState(initialEdits);
-  const [shape, setShape] = useState<Shape>("free");
+  // Reopening the editor on a square crop keeps it square when it's moved or resized.
+  const [shape, setShape] = useState<Shape>(() =>
+    isSquareCrop(rotatedSize(natural, initialEdits.rotation), initialEdits.crop)
+      ? "square"
+      : "free",
+  );
   const [preview, setPreview] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [shown, setShown] = useState<{ width: number; height: number } | null>(null);
   const previewRef = useRef<HTMLImageElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const moveableRef = useRef<Moveable>(null);
-  const natural = { width: photo.naturalWidth, height: photo.naturalHeight };
   const rotated = rotatedSize(natural, edits.rotation);
 
   // Redraw the preview whenever the photo is turned or flipped.
@@ -76,15 +83,16 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
     const box = boxRef.current?.getBoundingClientRect();
     const image = previewRef.current?.getBoundingClientRect();
     if (!box || !image || !image.width || !image.height) return;
-    const width = box.width / image.width;
-    const crop = clampToPhoto({
+    const rect = {
       x: (box.left - image.left) / image.width,
       y: (box.top - image.top) / image.height,
-      width,
-      // Measuring on screen can be a pixel off; a square crop must be exactly square in the photo.
-      height:
-        shape === "square" ? (width * rotated.width) / rotated.height : box.height / image.height,
-    });
+      width: box.width / image.width,
+    };
+    // Measuring on screen can be a pixel off; a square crop must be exactly square in the photo.
+    const crop =
+      shape === "square"
+        ? squareCropAt(rotated, rect)
+        : clampToPhoto({ ...rect, height: box.height / image.height });
     setEdits((e) => ({ ...e, crop }));
   };
 
