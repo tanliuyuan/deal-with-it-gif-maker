@@ -35,8 +35,9 @@ Read `README.md` first for what the app does and how to run it.
 - `App.tsx` holds all state. `handleGifCreation` reads the on-screen positions of the photo and the
   sunglasses with `getBoundingClientRect` and hands them to `makeGif.ts`, which scales them from the
   editor's size to the GIF size. It reads the pixels of the photo (at GIF size) and the sunglasses
-  (at their GIF size, unsmoothed) once, and hands them to `gifWorker.ts`, which runs
-  `encodeGif.ts` in a Web Worker so the page never freezes.
+  (at their own small size) once, and hands them to `gifWorker.ts`, which runs `encodeGif.ts` in a
+  Web Worker so the page never freezes. The encoder scales the sunglasses up itself, nearest
+  neighbor, so they stay crisp and no canvas is ever as big as the sunglasses in a large GIF.
 - `encodeGif.ts` uses `gifenc`. Only the sunglasses move, so it writes the first frame in full, then
   each later frame holds only the pixels that changed, with the rest transparent and disposal
   "keep" (gifenc defaults transparent frames to "clear", which would erase the photo). Frames always

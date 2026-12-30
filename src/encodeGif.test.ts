@@ -26,6 +26,7 @@ function glasses(): Pixels {
 const job = (overrides: Partial<GifJob> = {}): GifJob => ({
   background: photo(),
   sunglasses: glasses(),
+  glassesSize: { width: 12, height: 4 },
   x: 26,
   tops: slideTops(20, 4),
   frameMs: FRAME_MS,
@@ -123,4 +124,26 @@ test("sunglasses hanging off the edge of the photo are cut off, not wrapped", ()
   const last = frames[frames.length - 1].pixels;
   expect(pixel(last, 64, 62, 21)).toEqual([0, 0, 0]);
   expect(pixel(last, 64, 1, 22)).not.toEqual([0, 0, 0]); // the next row's start is untouched
+});
+
+test("the sunglasses are scaled up pixel by pixel, without a big canvas", () => {
+  // The 12×4 sunglasses at twice their size: each pixel becomes a crisp 2×2 block.
+  const { frames } = play(encodeGif(job({ glassesSize: { width: 24, height: 8 } })));
+  const last = frames[frames.length - 1].pixels;
+  const black = [0, 0, 0];
+  // Top-left corner is transparent in the image, so its 2×2 block shows the photo.
+  for (const [dx, dy] of [
+    [0, 0],
+    [1, 0],
+    [0, 1],
+    [1, 1],
+  ])
+    expect(pixel(last, 64, 26 + dx, 20 + dy)).not.toEqual(black);
+  expect(pixel(last, 64, 28, 20)).toEqual(black);
+  expect(pixel(last, 64, 26, 22)).toEqual(black);
+  // They reach 24 pixels across and 8 down, and no further.
+  expect(pixel(last, 64, 26 + 21, 27)).toEqual(black);
+  expect(pixel(last, 64, 26 + 23, 27)).not.toEqual(black); // bottom-right corner
+  expect(pixel(last, 64, 26 + 24, 24)).not.toEqual(black);
+  expect(pixel(last, 64, 30, 28)).not.toEqual(black);
 });

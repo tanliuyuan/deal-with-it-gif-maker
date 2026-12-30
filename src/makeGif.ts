@@ -85,8 +85,14 @@ export async function makeGif(
   const job: GifJob = {
     // GIFs have no partial transparency, so transparent parts of a photo become white.
     background: pixels(photo, output, { background: "white", smooth: true }),
-    // Not smoothed, so the pixel-art sunglasses stay crisp at any size.
-    sunglasses: pixels(sunglasses, glassesSize, { smooth: false }),
+    // At their own small size; the encoder scales them up, so no canvas is ever as big as they are
+    // in a large GIF.
+    sunglasses: pixels(
+      sunglasses,
+      { width: sunglasses.naturalWidth, height: sunglasses.naturalHeight },
+      { smooth: false },
+    ),
+    glassesSize,
     x: sunglassesBox.x * scale,
     tops: slideTops(sunglassesBox.y * scale, glassesSize.height),
     frameMs: FRAME_MS,
