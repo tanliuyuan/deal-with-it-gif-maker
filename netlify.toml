@@ -1,6 +1,8 @@
 # Settings here override the ones in Netlify's UI.
 [build]
-  command = "npm run build"
+  # The full check (types, lint, formatting, tests) runs before the build, so a broken change
+  # never goes live. It's the only automated check this project has.
+  command = "npm run check"
   publish = "dist"
 
 [build.environment]
