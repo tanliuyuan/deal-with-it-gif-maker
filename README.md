@@ -78,8 +78,8 @@ Before you push, run:
 npm run check   # type check, lint, format check, tests, then a production build
 ```
 
-It's the same check GitHub Actions runs on every push to `main` and every pull request. If formatting
-is the only thing failing, `npm run format` fixes it.
+Netlify runs the same check before every deploy, so a change that fails it never goes live. If
+formatting is the only thing failing, `npm run format` fixes it.
 
 | Command              | What it does                              |
 | -------------------- | ----------------------------------------- |
@@ -139,5 +139,6 @@ The app is a single page made with React, TypeScript and Vite.
 ## Deploying
 
 The site is hosted on Netlify at [dealwithit.netlify.app](https://dealwithit.netlify.app). Netlify runs
-`npm run build` with Node 24 and publishes `dist/`. Those settings live in `netlify.toml`, which
+`npm run check` (the full check, ending in the build) with Node 24 and publishes `dist/`. If the check
+fails, the deploy stops and the site keeps the last good version. Those settings live in `netlify.toml`, which
 overrides anything set in Netlify's dashboard.
