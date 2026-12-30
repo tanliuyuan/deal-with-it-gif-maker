@@ -1,0 +1,126 @@
+import { GifReader } from "omggif";
+import { encodeGif, mergeFrames, type GifJob, type Pixels } from "./encodeGif";
+import { FRAME_MS, HOLD_FRAMES, SLIDE_FRAMES, slideTops } from "./makeGif";
+
+// A 64×48 test "photo": a smooth gradient, so it has lots of colors like a real one.
+function photo(width = 64, height = 48): Pixels {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) data.set([x * 4, y * 5, 128, 255], (y * width + x) * 4);
+  return { width, height, data };
+}
+
+// 12×4 "sunglasses": black, with the corners transparent.
+function glasses(): Pixels {
+  const width = 12,
+    height = 4;
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      const corner = (x === 0 || x === width - 1) && (y === 0 || y === height - 1);
+      data.set([0, 0, 0, corner ? 0 : 255], (y * width + x) * 4);
+    }
+  return { width, height, data };
+}
+
+const job = (overrides: Partial<GifJob> = {}): GifJob => ({
+  background: photo(),
+  sunglasses: glasses(),
+  x: 26,
+  tops: slideTops(20, 4),
+  frameMs: FRAME_MS,
+  ...overrides,
+});
+
+/** Decodes a GIF and plays it like a browser would, returning what each frame looks like. */
+function play(bytes: Uint8Array) {
+  const reader = new GifReader(bytes);
+  const screen = new Uint8ClampedArray(reader.width * reader.height * 4);
+  const frames: { pixels: Uint8ClampedArray; delayMs: number; disposal: number }[] = [];
+  for (let i = 0; i < reader.numFrames(); i++) {
+    const info = reader.frameInfo(i);
+    reader.decodeAndBlitFrameRGBA(i, screen); // draws over what's there; transparent pixels are skipped
+    frames.push({ pixels: screen.slice(), delayMs: info.delay * 10, disposal: info.disposal });
+  }
+  return { reader, frames };
+}
+
+const pixel = (img: Uint8ClampedArray, width: number, x: number, y: number) =>
+  Array.from(img.subarray((y * width + x) * 4, (y * width + x) * 4 + 3));
+
+test("is a looping GIF the size of the photo", () => {
+  const { reader } = play(encodeGif(job()));
+  expect([reader.width, reader.height]).toEqual([64, 48]);
+  expect(reader.loopCount()).toBe(0); // forever
+});
+
+test("the sunglasses slide down and land where they were placed", () => {
+  const { frames } = play(encodeGif(job()));
+  const last = frames[frames.length - 1].pixels;
+  // Inside the sunglasses: black. Their transparent corner: the photo shows through.
+  expect(pixel(last, 64, 30, 21)).toEqual([0, 0, 0]);
+  expect(pixel(last, 64, 26, 20)).not.toEqual([0, 0, 0]);
+  // Above and below them: the photo.
+  expect(pixel(last, 64, 30, 18)).not.toEqual([0, 0, 0]);
+  expect(pixel(last, 64, 30, 25)).not.toEqual([0, 0, 0]);
+  // The first frame has no sunglasses at all; a middle one has them partway down.
+  const first = frames[0].pixels;
+  for (let y = 0; y < 48; y++) expect(pixel(first, 64, 30, y)).not.toEqual([0, 0, 0]);
+  const middle = frames[Math.floor(frames.length / 2)].pixels;
+  const blackRows = Array.from({ length: 48 }, (_, y) => y).filter(
+    (y) => pixel(middle, 64, 30, y).join() === "0,0,0",
+  );
+  expect(blackRows[0]).toBeGreaterThan(0);
+  expect(blackRows[0]).toBeLessThan(20);
+});
+
+test("every frame keeps the rest of the photo intact", () => {
+  const { frames } = play(encodeGif(job()));
+  const first = frames[0].pixels;
+  for (const { pixels } of frames)
+    for (const [x, y] of [
+      [0, 0],
+      [63, 47],
+      [5, 21],
+      [60, 21],
+    ])
+      // well away from the sunglasses
+      expect(pixel(pixels, 64, x, y)).toEqual(pixel(first, 64, x, y));
+});
+
+test("frames after the first are kept, not cleared, so the photo stays", () => {
+  const { frames } = play(encodeGif(job()));
+  expect(frames.slice(0, -1).every((f) => f.disposal !== 2)).toBe(true);
+});
+
+test("the held frames become one long frame with the same total time", () => {
+  const { frames } = play(encodeGif(job()));
+  const total = frames.reduce((sum, f) => sum + f.delayMs, 0);
+  expect(total).toBe((SLIDE_FRAMES + HOLD_FRAMES) * FRAME_MS);
+  expect(frames[frames.length - 1].delayMs).toBe((HOLD_FRAMES + 1) * FRAME_MS);
+  expect(frames.length).toBeLessThanOrEqual(SLIDE_FRAMES);
+});
+
+test("is much smaller than storing every frame in full", () => {
+  const big = job({ background: photo(320, 240), x: 130, tops: slideTops(100, 4) });
+  const delta = encodeGif(big).byteLength;
+  // The same GIF with every frame stored whole would hold the photo 30 times over.
+  const oneFrame = encodeGif({ ...big, tops: [100] }).byteLength;
+  expect(delta).toBeLessThan(oneFrame * 2);
+});
+
+test("merges frames that look the same", () => {
+  const off = (top: number) => top < -10;
+  expect(mergeFrames([-20, -15, -5, 0, 0, 0], 100, off)).toEqual([
+    { top: -20, delay: 200 },
+    { top: -5, delay: 100 },
+    { top: 0, delay: 300 },
+  ]);
+});
+
+test("sunglasses hanging off the edge of the photo are cut off, not wrapped", () => {
+  const { frames } = play(encodeGif(job({ x: 58 })));
+  const last = frames[frames.length - 1].pixels;
+  expect(pixel(last, 64, 62, 21)).toEqual([0, 0, 0]);
+  expect(pixel(last, 64, 1, 22)).not.toEqual([0, 0, 0]); // the next row's start is untouched
+});
