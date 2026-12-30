@@ -10,16 +10,32 @@ Your photo never leaves your browser. See [Your photo stays on your device](#you
 
 1. **Pick a photo.** Click **Choose Your Photo**, or drag an image onto the page. Any format your
    browser can show works (JPG, PNG, GIF, WebP…).
-2. **Check the sunglasses.** The app finds the face and puts the sunglasses on the eyes by itself. If
+2. **Fix up the photo if you need to (optional).** Click **Rotate, flip or crop** to turn the photo,
+   mirror it, or crop it: drag the box or its handles, or pick **Square** (handy for emoji). Click
+   **Done** to use it or **Cancel** to go back. Edits always start from your original photo, so
+   changing your mind doesn't lose quality.
+3. **Check the sunglasses.** The app finds the face and puts the sunglasses on the eyes by itself. If
    it gets them wrong, or can't find a face, drag them into place and drag a corner handle to resize
    them.
-3. **Click Deal With It!** Making the GIF takes a second or two.
-4. **Download it** with **Download GIF**, or click **Create Another** to start over.
+4. **Pick a GIF size.** The editor always shows your photo big; the size only applies to the GIF:
+
+   | Size     | Longest side | Good for                                                                           |
+   | -------- | ------------ | ---------------------------------------------------------------------------------- |
+   | Emoji    | 128px        | Custom emoji and reactions                                                         |
+   | Small    | 256px        | Chat messages                                                                      |
+   | Medium   | 480px        | Most uses (the default)                                                            |
+   | Large    | 800px        | Bigger screens                                                                     |
+   | Original | Your photo's | Full quality, up to 1920px (called **Max** for bigger photos); slow and very large |
+
+   Sizes bigger than your photo are greyed out, since the app never scales a photo up.
+
+5. **Click Deal With It!** Most sizes take a second or two; Original can take 15 seconds or more, and the page may pause
+   near the end.
+6. **Download it** with **Download GIF**, or click **Create Another** to start over.
 
 Tips:
 
-- Close-up, front-facing photos work best, both for finding the face and for the GIF. The photo is shrunk to 128px wide, so faces in a wide shot
-  end up tiny.
+- Close-up, front-facing photos work best, both for finding the face and for the GIF.
 - With several people in the photo, the biggest face gets the sunglasses.
 - The sunglasses always slide straight down from the top, so where you leave them is where they land.
 - Transparent parts of a PNG turn white in the GIF.
@@ -88,19 +104,25 @@ then make a GIF and look at it.
 
 The app is a single page made with React, TypeScript and Vite.
 
-1. The photo is read in the browser with `FileReader` and shown 128px wide.
-2. Google's [MediaPipe face detector](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector)
+1. The photo is read in the browser with `FileReader` and shown up to 480px wide in the editor.
+2. If you rotate, flip or crop it, the app redraws your original photo on a `<canvas>` with those edits
+   and uses the result from then on.
+3. Google's [MediaPipe face detector](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector)
    finds the eyes, and the sunglasses are sized so each lens lands on one. The detector (about 3 MB)
    only downloads once you pick a photo, and it's served from this site, not a third party.
-3. [`react-moveable`](https://github.com/daybrush/moveable) lets you drag and scale the sunglasses.
-4. When you click **Deal With It!**, the app measures where the sunglasses sit on the photo, then draws
-   one frame on a `<canvas>` for every 2px of the slide, from just above the photo down to that spot,
-   and adds 10 frames of the final position so the GIF pauses at the end.
-5. [`gifshot`](https://github.com/yahoo/gifshot) encodes the frames into a GIF using web workers.
+4. [`react-moveable`](https://github.com/daybrush/moveable) lets you drag and scale the sunglasses.
+5. When you click **Deal With It!**, the app measures where the sunglasses sit on the photo and scales
+   that to the GIF size you picked. It draws 20 frames on a `<canvas>` of the sunglasses sliding down
+   from above the photo, using the full-resolution photo, then 10 more of the final position so the GIF
+   pauses at the end. Each frame lasts 0.1 seconds.
+6. [`gifshot`](https://github.com/yahoo/gifshot) encodes the frames into a GIF using web workers.
 
 | Path                           | What's there                                                      |
 | ------------------------------ | ----------------------------------------------------------------- |
-| `src/App.tsx`                  | All state, plus drawing the frames and making the GIF             |
+| `src/App.tsx`                  | All state                                                         |
+| `src/makeGif.ts`               | Draws the frames and makes the GIF                                |
+| `src/gifSize.ts`               | The GIF size choices                                              |
+| `src/photoEdits.ts`            | Rotate, flip and crop                                             |
 | `src/components/`              | Upload box, photo, sunglasses, button and result                  |
 | `src/faceDetection.ts`         | Finds the eyes with MediaPipe                                     |
 | `src/placement.ts`             | Turns eye positions into the sunglasses' size and position        |

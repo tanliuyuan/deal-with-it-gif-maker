@@ -31,8 +31,28 @@ Read `README.md` first for what the app does and how to run it.
   - When you verify a change in a browser, check the Network tab, or record request hosts, to confirm
     the only host is the app's own.
 - `App.tsx` holds all state. `handleGifCreation` reads the on-screen positions of the photo and the
-  sunglasses with `getBoundingClientRect`, draws one canvas frame per 2px step as the sunglasses slide
-  down from above the photo, adds 10 frames held at the end, and passes the frames to `gifshot`.
+  sunglasses with `getBoundingClientRect` and hands them to `makeGif.ts`, which scales them from the
+  editor's size to the GIF size, draws 20 sliding frames plus 10 held frames from the full-resolution
+  photo, and encodes them with `gifshot`.
+- The editor size and the GIF size are independent. The editor shows the photo up to 480px wide
+  (`.uploaded-photo` in `App.css`); the GIF size comes from `gifSize.ts` (Emoji, Small, Medium, Large,
+  Original by longest side, never upscaled). Anything measured in the editor must be scaled by
+  `GIF width / shown width` before drawing.
+- Rotate, flip and crop (`photoEdits.ts`, `components/PhotoEditor.tsx`) are stored as `Edits` and
+  always applied to the original photo, never to an already-edited one. `renderEdited` draws the
+  result to a canvas and `App.tsx` swaps it in as the photo (an object URL; revoke old ones), which
+  reloads it and runs face detection again. The order is rotate, then flip, then crop; `rotate()`
+  turns the other way underneath when the photo is flipped, so the turn looks right on screen.
+  Crops are fractions of the rotated and flipped photo; `tidy()` rounds them so flipping twice gives
+  back exactly the same values.
+- While editing, the sunglasses editor is hidden, not unmounted. Unmounting would reload the photo
+  on Cancel and throw away where the person put the sunglasses.
+- react-moveable gotchas found the hard way: with `bounds` `position: "css"`, `right` and `bottom`
+  are distances from the container's right and bottom edges (so `0`, not the width and height), and
+  bounds need `snappable`. Handles render where `<Moveable>` is in the tree, so keep it outside any
+  `overflow: hidden` element or the handles on the edges get clipped and can't be grabbed.
+- The sunglasses are drawn with `imageSmoothingEnabled = false` so the pixel art stays crisp when
+  scaled up. Keep smoothing on for the photo.
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
@@ -48,6 +68,21 @@ Read `README.md` first for what the app does and how to run it.
   `transform` (`e.drag.transform`), not by changing width/height, which is why GIF making reads the
   bounding box instead of the element's `width`.
 - `gifshot` has no types; `src/gifshot.d.ts` declares only the parts the app uses. Extend it there.
+  Gotchas: `interval` is the seconds per frame; `frameDuration` is how many times each frame is
+  repeated, despite its name. It accepts canvases as frames, so don't encode frames to PNG first.
+- Canvas size limits: iOS Safari refuses canvases over 16,777,216 pixels, and `getContext("2d")` or
+  `toBlob` then return null. Editing canvases are capped at `MAX_CANVAS_PIXELS` (photos above that
+  are scaled down when edited), the editor preview at `PREVIEW_PIXELS`, and GIFs at `MAX_GIF_SIDE`
+  (1920px, so "Original" becomes "Max" for bigger photos). Keep new canvases under these caps, and
+  show failures with `setError`, not only in the console.
+- `busy` in `App.tsx` covers the editor opening and the time from Done until the edited photo has
+  loaded. Anything that reads the photo (making a GIF, opening the editor, the size picker) must be
+  disabled while it's set.
+- The sunglasses and the crop box are placed in screen pixels, and the photo's size on screen
+  follows the window. `useOnResize.ts` reports size changes, and `App.tsx` and `PhotoEditor.tsx`
+  rescale with it. It measures with ResizeObserver's `contentRect`, not `img.width`: a hidden image
+  (the photo while the editor is open) reports its natural width, which once moved the sunglasses
+  to 0×0. Tests use the fake in `src/test/resizeObserver.ts`; `resizeAll()` simulates a resize.
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
 
 ## Ground rules
@@ -63,6 +98,8 @@ Read `README.md` first for what the app does and how to run it.
   drawing has no rotation).
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
-- The uploaded photo is always shown and rendered at 128px wide, so GIFs are small and the drag
-  handles crowd small sunglasses.
-- `numFrames` in the `gifshot` options has no effect when `images` is passed.
+- GIFs are large and the biggest ones pause the page. `gifshot` stores every frame in full even
+  though only the sunglasses move, so a 128px Emoji GIF of a detailed photo is around 400 KB (over
+  Slack's 128 KB emoji limit) and Original/Max can reach ~40 MB. It also writes the finished GIF
+  and converts it to a data URL in one block on the main thread, which froze the page for ~4.8 s at
+  1535×1920. An encoder that runs in a worker and writes only the changed pixels would fix both.
