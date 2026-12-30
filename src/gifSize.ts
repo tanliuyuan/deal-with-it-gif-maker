@@ -13,11 +13,21 @@ export const GIF_SIZES: { id: GifSizeId; label: string; longestSide: number | nu
 
 export const DEFAULT_GIF_SIZE: GifSizeId = "medium";
 
+/**
+ * The biggest GIF we make (Full HD), even for "Original". Bigger GIFs take a long time, use hundreds
+ * of MB of memory while encoding, and can exceed what browsers let a canvas be.
+ */
+export const MAX_GIF_SIDE = 1920;
+
+/** "Original", or "Max" when the photo is bigger than the biggest GIF we make. */
+export const originalLabel = (photo: Size) =>
+  Math.max(photo.width, photo.height) > MAX_GIF_SIDE ? "Max" : "Original";
+
 /** The GIF's size for a photo: scaled down so the longer edge fits, never scaled up. */
 export function gifSize(photo: Size, id: GifSizeId): Size {
   const { longestSide } = GIF_SIZES.find((s) => s.id === id)!;
-  const scale =
-    longestSide === null ? 1 : Math.min(1, longestSide / Math.max(photo.width, photo.height));
+  // "Original" is the photo's own size, up to MAX_GIF_SIDE.
+  const scale = Math.min(1, (longestSide ?? MAX_GIF_SIDE) / Math.max(photo.width, photo.height));
   return {
     width: Math.max(1, Math.round(photo.width * scale)),
     height: Math.max(1, Math.round(photo.height * scale)),

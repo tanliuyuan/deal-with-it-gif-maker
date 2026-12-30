@@ -19,17 +19,18 @@ Your photo never leaves your browser. See [Your photo stays on your device](#you
    them.
 4. **Pick a GIF size.** The editor always shows your photo big; the size only applies to the GIF:
 
-   | Size     | Longest side | Good for                                            |
-   | -------- | ------------ | --------------------------------------------------- |
-   | Emoji    | 128px        | Custom emoji and reactions                          |
-   | Small    | 256px        | Chat messages                                       |
-   | Medium   | 480px        | Most uses (the default)                             |
-   | Large    | 800px        | Bigger screens                                      |
-   | Original | Your photo's | Full quality, but slow to make and very large files |
+   | Size     | Longest side | Good for                                                                           |
+   | -------- | ------------ | ---------------------------------------------------------------------------------- |
+   | Emoji    | 128px        | Custom emoji and reactions                                                         |
+   | Small    | 256px        | Chat messages                                                                      |
+   | Medium   | 480px        | Most uses (the default)                                                            |
+   | Large    | 800px        | Bigger screens                                                                     |
+   | Original | Your photo's | Full quality, up to 1920px (called **Max** for bigger photos); slow and very large |
 
    Sizes bigger than your photo are greyed out, since the app never scales a photo up.
 
-5. **Click Deal With It!** Most sizes take a second or two; Original can take much longer.
+5. **Click Deal With It!** Most sizes take a second or two; Original can take 15 seconds or more, and the page may pause
+   near the end.
 6. **Download it** with **Download GIF**, or click **Create Another** to start over.
 
 Tips:

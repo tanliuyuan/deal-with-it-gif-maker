@@ -79,19 +79,58 @@ export function cropPixels(image: Size, crop: Rect) {
   };
 }
 
-/** Draws the photo rotated and flipped, without cropping. */
-export function drawRotated(photo: HTMLImageElement, edits: Edits): HTMLCanvasElement {
+/**
+ * The most pixels we put in one canvas. iOS Safari refuses canvases over 16,777,216 pixels (other
+ * browsers allow more), so a bigger photo, like a 48 MP phone photo, is scaled down to fit.
+ */
+export const MAX_CANVAS_PIXELS = 16_000_000;
+
+/** Pixels for the editor's preview: plenty for a screen, and quick to redraw on every turn. */
+export const PREVIEW_PIXELS = 2_000_000;
+
+function context(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error(`The browser can't draw a ${canvas.width}×${canvas.height} image`);
+  return ctx;
+}
+
+/** Draws the photo rotated and flipped, without cropping, scaled down to at most `maxPixels`. */
+export function drawRotated(
+  photo: HTMLImageElement,
+  edits: Edits,
+  maxPixels = MAX_CANVAS_PIXELS,
+): HTMLCanvasElement {
   const natural = { width: photo.naturalWidth, height: photo.naturalHeight };
-  const size = rotatedSize(natural, edits.rotation);
+  const scale = Math.min(1, Math.sqrt(maxPixels / (natural.width * natural.height)));
+  const drawn = {
+    width: Math.max(1, Math.floor(natural.width * scale)),
+    height: Math.max(1, Math.floor(natural.height * scale)),
+  };
+  const size = rotatedSize(drawn, edits.rotation);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
-  const ctx = canvas.getContext("2d")!;
+  const ctx = context(canvas);
   ctx.translate(size.width / 2, size.height / 2);
   if (edits.flipped) ctx.scale(-1, 1);
   ctx.rotate((edits.rotation * Math.PI) / 180);
-  ctx.drawImage(photo, -natural.width / 2, -natural.height / 2);
+  ctx.drawImage(photo, -drawn.width / 2, -drawn.height / 2, drawn.width, drawn.height);
   return canvas;
+}
+
+const toObjectUrl = (canvas: HTMLCanvasElement, type: string) =>
+  new Promise<string>((resolve, reject) =>
+    canvas.toBlob(
+      (blob) =>
+        blob ? resolve(URL.createObjectURL(blob)) : reject(new Error("Couldn't save the image")),
+      type,
+      0.92,
+    ),
+  );
+
+/** A screen-sized preview of the photo rotated and flipped (not cropped), as an object URL. */
+export async function renderPreview(photo: HTMLImageElement, edits: Edits): Promise<string> {
+  return toObjectUrl(drawRotated(photo, edits, PREVIEW_PIXELS), "image/jpeg");
 }
 
 /** Applies the edits to the full-resolution photo and returns the result as an object URL. */
@@ -101,13 +140,9 @@ export async function renderEdited(photo: HTMLImageElement, edits: Edits): Promi
   const canvas = document.createElement("canvas");
   canvas.width = area.width;
   canvas.height = area.height;
-  const ctx = canvas.getContext("2d")!;
+  const ctx = context(canvas);
   ctx.fillStyle = "white"; // the GIF has no transparency anyway, and JPEG needs a background
   ctx.fillRect(0, 0, area.width, area.height);
   ctx.drawImage(rotated, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/jpeg", 0.92),
-  );
-  if (!blob) throw new Error("Couldn't save the edited photo");
-  return URL.createObjectURL(blob);
+  return toObjectUrl(canvas, "image/jpeg");
 }

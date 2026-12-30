@@ -48,6 +48,10 @@ function App() {
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
   const [editing, setEditing] = useState<HTMLImageElement | null>(null);
   const editedUrlRef = useRef<string | null>(null);
+  // Set while the editor is opening, and from Done until the edited photo is on screen. The old
+  // photo is still showing then, so making a GIF or editing again would use the wrong photo.
+  const [busy, setBusy] = useState<"opening" | "applying" | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [gifSizeId, setGifSizeId] = useState<GifSizeId>(DEFAULT_GIF_SIZE);
   const [gifSize, setGifSize] = useState<Size | null>(null);
   const [gifSrc, setGifSrc] = useState<string | null>(null);
@@ -72,6 +76,8 @@ function App() {
     forgetEditedPhoto();
     setEdits(NO_EDITS);
     setEditing(null);
+    setBusy(null);
+    setError(null);
     if (file) {
       reader.readAsDataURL(file);
     }
@@ -92,6 +98,7 @@ function App() {
     if (!image) return;
     const { width, height } = image;
     const photoId = photoIdRef.current;
+    setBusy(null);
     const natural = { width: image.naturalWidth, height: image.naturalHeight };
     setPhotoSize(natural);
     setGifSizeId((id) => closestAvailable(natural, id));
@@ -123,10 +130,16 @@ function App() {
     if (!originalSrc) return;
     const original = new Image();
     original.src = originalSrc;
+    setBusy("opening");
+    setError(null);
     original
       .decode()
       .then(() => setEditing(original))
-      .catch((error: unknown) => console.error("Couldn't open the photo for editing:", error));
+      .catch((error: unknown) => {
+        console.error("Couldn't open the photo for editing:", error);
+        setError("Couldn't open the photo for editing.");
+      })
+      .finally(() => setBusy(null));
   };
 
   // Show the edited photo. Loading it runs face detection again, since the face may have moved.
@@ -142,6 +155,9 @@ function App() {
       setEdits(next);
       setimageSrc(src);
     };
+    // Busy until the new photo loads (handlePhotoLoad clears it).
+    setBusy("applying");
+    setError(null);
     if (isUnedited(next)) {
       forgetEditedPhoto();
       return showPhoto(originalSrc);
@@ -152,7 +168,11 @@ function App() {
         editedUrlRef.current = url;
         showPhoto(url);
       })
-      .catch((error: unknown) => console.error("Couldn't edit the photo:", error));
+      .catch((error: unknown) => {
+        console.error("Couldn't edit the photo:", error);
+        setBusy(null);
+        setError("Couldn't apply your edits. Try a smaller photo.");
+      });
   };
 
   const handleUserMove = () => {
@@ -163,11 +183,12 @@ function App() {
   const handleGifCreation = () => {
     const image = imageRef.current;
     const sunglasses = sunglassesRef.current;
-    if (!image || !sunglasses || !photoSize) return;
+    if (!image || !sunglasses || !photoSize || busy) return;
     const imageRect = image.getBoundingClientRect();
     const sunglassesRect = sunglasses.getBoundingClientRect();
     const output = sizeFor(photoSize, gifSizeId);
     setIsCreatingGif(true);
+    setError(null);
 
     makeGif(
       image,
@@ -188,7 +209,10 @@ function App() {
         setShowCreateGifButton(false);
         setShowGif(true);
       })
-      .catch((error: unknown) => console.error("Couldn't make the GIF:", error))
+      .catch((error: unknown) => {
+        console.error("Couldn't make the GIF:", error);
+        setError("Couldn't make the GIF. Try a smaller size.");
+      })
       .finally(() => setIsCreatingGif(false));
   };
 
@@ -210,6 +234,8 @@ function App() {
     setOriginalSrc(null);
     setEdits(NO_EDITS);
     setEditing(null);
+    setBusy(null);
+    setError(null);
     forgetEditedPhoto();
     setShowUploadedImage(false);
     setShowCreateGifButton(false);
@@ -250,13 +276,17 @@ function App() {
               <Sunglasses ref={sunglassesRef} placement={placement} onUserMove={handleUserMove} />
             </div>
             <p className="face-status" role="status">
-              {FACE_STATUS_TEXT[faceStatus]}
+              {busy === "applying"
+                ? "Applying your edits…"
+                : busy === "opening"
+                  ? "Opening the editor…"
+                  : FACE_STATUS_TEXT[faceStatus]}
             </p>
             <button
               type="button"
               className="secondary-button edit-photo-button"
               onClick={startEditing}
-              disabled={isCreatingGif || !photoSize}
+              disabled={isCreatingGif || !photoSize || !!busy}
             >
               ✂️ Rotate, flip or crop
             </button>
@@ -268,16 +298,22 @@ function App() {
             photo={photoSize}
             value={gifSizeId}
             onChange={setGifSizeId}
-            disabled={isCreatingGif}
+            disabled={isCreatingGif || !!busy}
           />
         )}
 
         {showCreateGifButton && !editing && (
           <CreateGifButton
             onClick={handleGifCreation}
-            disabled={isCreatingGif}
+            disabled={isCreatingGif || !!busy}
             isLoading={isCreatingGif}
           />
+        )}
+
+        {error && (
+          <p className="error-message" role="alert">
+            {error}
+          </p>
         )}
 
         {isCreatingGif && <div className="loading-spinner"></div>}

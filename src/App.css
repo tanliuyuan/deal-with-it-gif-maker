@@ -539,3 +539,14 @@ body {
   padding: 0.8rem 2rem;
   font-size: 1.1rem;
 }
+
+.error-message {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  border-radius: 12px;
+  background: rgba(254, 226, 226, 0.9);
+  color: #991b1b;
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: center;
+}

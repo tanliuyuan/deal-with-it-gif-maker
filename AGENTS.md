@@ -68,6 +68,16 @@ Read `README.md` first for what the app does and how to run it.
   `transform` (`e.drag.transform`), not by changing width/height, which is why GIF making reads the
   bounding box instead of the element's `width`.
 - `gifshot` has no types; `src/gifshot.d.ts` declares only the parts the app uses. Extend it there.
+  Gotchas: `interval` is the seconds per frame; `frameDuration` is how many times each frame is
+  repeated, despite its name. It accepts canvases as frames, so don't encode frames to PNG first.
+- Canvas size limits: iOS Safari refuses canvases over 16,777,216 pixels, and `getContext("2d")` or
+  `toBlob` then return null. Editing canvases are capped at `MAX_CANVAS_PIXELS` (photos above that
+  are scaled down when edited), the editor preview at `PREVIEW_PIXELS`, and GIFs at `MAX_GIF_SIDE`
+  (1920px, so "Original" becomes "Max" for bigger photos). Keep new canvases under these caps, and
+  show failures with `setError`, not only in the console.
+- `busy` in `App.tsx` covers the editor opening and the time from Done until the edited photo has
+  loaded. Anything that reads the photo (making a GIF, opening the editor, the size picker) must be
+  disabled while it's set.
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
 
 ## Ground rules
@@ -83,9 +93,10 @@ Read `README.md` first for what the app does and how to run it.
   drawing has no rotation).
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
-- GIFs are large. `gifshot` stores every frame in full even though only the sunglasses move, so a
-  128px Emoji GIF of a detailed photo is around 400 KB (over Slack's 128 KB emoji limit), and
-  Original can reach tens of MB and take 15+ seconds. An encoder that writes only the changed pixels
-  per frame would cut this a lot.
+- GIFs are large and the biggest ones pause the page. `gifshot` stores every frame in full even
+  though only the sunglasses move, so a 128px Emoji GIF of a detailed photo is around 400 KB (over
+  Slack's 128 KB emoji limit) and Original/Max can reach ~40 MB. It also writes the finished GIF
+  and converts it to a data URL in one block on the main thread, which froze the page for ~4.8 s at
+  1535×1920. An encoder that runs in a worker and writes only the changed pixels would fix both.
 - The sunglasses' position is in editor pixels, so resizing the window (or rotating a phone) after
   placing them can shift them relative to the photo.

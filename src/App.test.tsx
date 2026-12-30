@@ -14,7 +14,7 @@ vi.mock("./faceDetection", () => ({ findEyes: vi.fn() }));
 // Drawing the edited photo needs a real canvas; the edit math itself is tested in photoEdits.test.ts.
 vi.mock("./photoEdits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./photoEdits")>()),
-  drawRotated: () => ({ toBlob: (done: (b: Blob) => void) => done(new Blob()) }),
+  renderPreview: () => Promise.resolve("blob:preview"),
   renderEdited: vi.fn(),
 }));
 
@@ -118,7 +118,7 @@ test("ignores a face found for a photo that's been replaced", async () => {
   mockFindEyes.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
   const user = await uploadPhoto();
   createGIF.mockImplementation((_options, done) => done({ error: false, image: "data:," }));
-  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await makeTheGif(user);
   await user.click(screen.getByRole("button", { name: /create another/i }));
   await user.upload(screen.getByLabelText(/choose your photo/i), photo());
   await loadPhoto();
@@ -136,7 +136,7 @@ test("makes a GIF with the sunglasses sliding down and shows it", async () => {
     done({ error: false, image: "data:image/gif;base64,R0lGOD" }),
   );
 
-  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await makeTheGif(user);
 
   const options = createGIF.mock.calls[0][0];
   // 20 sliding frames plus 10 held at the end, at the default Medium size.
@@ -156,16 +156,17 @@ test("a failed GIF keeps the editor open", async () => {
     done({ error: true, errorMsg: "boom", image: "" }),
   );
 
-  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await makeTheGif(user);
 
   expect(screen.queryByAltText("deal-with-it")).not.toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent(/couldn't make the gif/i);
   expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
 });
 
 test("Create Another goes back to the upload screen", async () => {
   const user = await uploadPhoto();
   createGIF.mockImplementation((_options, done) => done({ error: false, image: "data:," }));
-  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await makeTheGif(user);
 
   await user.click(screen.getByRole("button", { name: /create another/i }));
 
@@ -186,7 +187,7 @@ test("makes the GIF at the size picked", async () => {
   );
 
   await user.click(screen.getByRole("radio", { name: /emoji/i }));
-  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await makeTheGif(user);
 
   expect([createGIF.mock.calls[0][0].gifWidth, createGIF.mock.calls[0][0].gifHeight]).toEqual([
     128, 102,
@@ -204,6 +205,13 @@ test("sizes bigger than the photo can't be picked", async () => {
   // Medium was the default, so the pick falls back to the next size that fits.
   expect(screen.getByRole("radio", { name: /small/i })).toBeChecked();
 });
+
+// GIF frames are drawn with pauses in between, so wait until the GIF is actually made.
+async function makeTheGif(user: ReturnType<typeof userEvent.setup>) {
+  const calls = createGIF.mock.calls.length;
+  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+  await waitFor(() => expect(createGIF.mock.calls.length).toBeGreaterThan(calls));
+}
 
 async function openEditor(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /rotate, flip or crop/i }));
@@ -263,3 +271,43 @@ test("Done without changes keeps the original photo", async () => {
   expect(mockRenderEdited).not.toHaveBeenCalled();
   expect(screen.getByAltText("UploadedImage").getAttribute("src")).toMatch(/^data:/);
 });
+
+test("while edits are being applied, nothing can use the old photo", async () => {
+  let finish: (url: string) => void = () => {};
+  mockRenderEdited.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+  const user = await uploadPhoto();
+  await openEditor(user);
+  await user.click(screen.getByRole("button", { name: "Rotate right" }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(screen.getByText(/applying your edits/i)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /deal with it/i })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /rotate, flip or crop/i })).toBeDisabled();
+  expect(screen.getByRole("radio", { name: /medium/i })).toBeDisabled();
+
+  finish("blob:edited");
+  await loadEditedPhoto();
+  expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /rotate, flip or crop/i })).toBeEnabled();
+});
+
+test("says so when edits can't be applied", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  mockRenderEdited.mockRejectedValue(new Error("canvas too big"));
+  const user = await uploadPhoto();
+  await openEditor(user);
+  await user.click(screen.getByRole("button", { name: "Flip" }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't apply your edits/i);
+  expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
+});
+
+async function loadEditedPhoto() {
+  const photo = await waitFor(() => {
+    const img = screen.getByAltText("UploadedImage");
+    expect(img).toHaveAttribute("src", "blob:edited");
+    return img;
+  });
+  fireEvent.load(photo);
+}

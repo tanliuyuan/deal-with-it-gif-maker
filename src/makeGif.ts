@@ -20,11 +20,21 @@ export function slideTops(endTop: number, height: number): number[] {
   return [...slide, ...Array<number>(HOLD_FRAMES).fill(endTop)];
 }
 
+/** Lets the browser paint and handle input between chunks of work. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function context(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext("2d");
+  // Browsers return null when a canvas is bigger than they allow (iOS Safari: ~16.7M pixels).
+  if (!ctx) throw new Error(`The browser can't draw a ${canvas.width}×${canvas.height} image`);
+  return ctx;
+}
+
 /**
  * Makes the GIF at `output` size from the full-resolution photo. `sunglassesBox` is measured on
  * the photo as shown (`shownWidth` wide) and scaled up or down to match.
  */
-export function makeGif(
+export async function makeGif(
   photo: HTMLImageElement,
   sunglasses: HTMLImageElement,
   sunglassesBox: Box,
@@ -38,18 +48,28 @@ export function makeGif(
     height: sunglassesBox.height * scale,
   };
 
-  const frames = slideTops(sunglassesBox.y * scale, box.height).map((top) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = output.width;
-    canvas.height = output.height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "white"; // GIFs have no partial transparency
-    ctx.fillRect(0, 0, output.width, output.height);
-    ctx.drawImage(photo, 0, 0, output.width, output.height);
+  // Scale the photo once; every frame starts from this copy.
+  const background = document.createElement("canvas");
+  background.width = output.width;
+  background.height = output.height;
+  const bg = context(background);
+  bg.fillStyle = "white"; // GIFs have no partial transparency
+  bg.fillRect(0, 0, output.width, output.height);
+  bg.drawImage(photo, 0, 0, output.width, output.height);
+
+  // gifshot takes canvases directly, so frames are never encoded to PNG and back.
+  const frames: HTMLCanvasElement[] = [];
+  for (const top of slideTops(sunglassesBox.y * scale, box.height)) {
+    await nextTask();
+    const frame = document.createElement("canvas");
+    frame.width = output.width;
+    frame.height = output.height;
+    const ctx = context(frame);
+    ctx.drawImage(background, 0, 0);
     ctx.imageSmoothingEnabled = false; // keep the pixel-art sunglasses crisp at any size
     ctx.drawImage(sunglasses, box.x, top, box.width, box.height);
-    return canvas.toDataURL("image/png");
-  });
+    frames.push(frame);
+  }
 
   return new Promise((resolve, reject) => {
     gifshot.createGIF(
@@ -58,8 +78,10 @@ export function makeGif(
         gifWidth: output.width,
         gifHeight: output.height,
         numWorkers: 5,
-        // gifshot counts frame time in tenths of a second.
-        frameDuration: FRAME_SECONDS * 10,
+        // Each frame shows for `interval` seconds. (`frameDuration` is how many times gifshot
+        // repeats each frame, despite the name.)
+        interval: FRAME_SECONDS,
+        frameDuration: 1,
         sampleInterval: 10,
       },
       (result) =>

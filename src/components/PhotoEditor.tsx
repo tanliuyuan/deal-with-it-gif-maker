@@ -3,10 +3,10 @@ import { flushSync } from "react-dom";
 import Moveable from "react-moveable";
 import {
   clampToPhoto,
-  drawRotated,
   flip,
   FULL,
   NO_EDITS,
+  renderPreview,
   rotate,
   rotatedSize,
   squareCrop,
@@ -28,6 +28,7 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
   const [edits, setEdits] = useState(initialEdits);
   const [shape, setShape] = useState<Shape>("free");
   const [preview, setPreview] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [shown, setShown] = useState<{ width: number; height: number } | null>(null);
   const previewRef = useRef<HTMLImageElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -39,11 +40,17 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
   useEffect(() => {
     let url: string | null = null;
     let cancelled = false;
-    drawRotated(photo, { ...edits, crop: FULL }).toBlob((blob) => {
-      if (cancelled || !blob) return;
-      url = URL.createObjectURL(blob);
-      setPreview(url);
-    });
+    renderPreview(photo, { ...edits, crop: FULL }).then(
+      (next) => {
+        if (cancelled) return URL.revokeObjectURL(next);
+        url = next;
+        setPreview(next);
+      },
+      (error: unknown) => {
+        console.error("Couldn't draw the photo:", error);
+        if (!cancelled) setPreviewFailed(true);
+      },
+    );
     return () => {
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
@@ -111,6 +118,11 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
 
       {/* The photo and crop box are clipped (to darken outside the crop); the handles aren't, so the
           ones on the photo's edges can still be grabbed. */}
+      {previewFailed && (
+        <p className="error-message" role="alert">
+          Couldn't show this photo for editing. Try a smaller photo.
+        </p>
+      )}
       <div className="crop-area">
         <div className="crop-clip">
           {preview && (

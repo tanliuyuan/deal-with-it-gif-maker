@@ -1,4 +1,11 @@
-import { GIF_SIZES, gifSize, isGifSizeAvailable, type GifSizeId, type Size } from "../gifSize";
+import {
+  GIF_SIZES,
+  gifSize,
+  isGifSizeAvailable,
+  originalLabel,
+  type GifSizeId,
+  type Size,
+} from "../gifSize";
 
 type Props = {
   photo: Size;
@@ -11,7 +18,8 @@ const SizePicker = ({ photo, value, onChange, disabled }: Props) => (
   <fieldset className="size-picker" disabled={disabled}>
     <legend>GIF size</legend>
     <div className="size-options">
-      {GIF_SIZES.map(({ id, label }) => {
+      {GIF_SIZES.map(({ id, label: name }) => {
+        const label = id === "original" ? originalLabel(photo) : name;
         const { width, height } = gifSize(photo, id);
         const available = isGifSizeAvailable(photo, id);
         return (

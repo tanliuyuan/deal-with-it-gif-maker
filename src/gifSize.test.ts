@@ -1,4 +1,10 @@
-import { closestAvailable, gifSize, isGifSizeAvailable } from "./gifSize";
+import {
+  closestAvailable,
+  gifSize,
+  isGifSizeAvailable,
+  MAX_GIF_SIDE,
+  originalLabel,
+} from "./gifSize";
 
 const landscape = { width: 1600, height: 1200 };
 const portrait = { width: 1535, height: 1920 };
@@ -26,4 +32,11 @@ test("a size the photo is too small for falls back to the next smaller one", () 
   expect(closestAvailable(photo, "large")).toBe("medium");
   expect(closestAvailable(photo, "small")).toBe("small");
   expect(closestAvailable({ width: 100, height: 100 }, "medium")).toBe("original");
+});
+
+test("Original is capped at Full HD and called Max when the photo is bigger", () => {
+  const phone = { width: 8064, height: 6048 }; // a 48 MP phone photo
+  expect(gifSize(phone, "original")).toEqual({ width: MAX_GIF_SIDE, height: 1440 });
+  expect(originalLabel(phone)).toBe("Max");
+  expect(originalLabel(portrait)).toBe("Original");
 });
