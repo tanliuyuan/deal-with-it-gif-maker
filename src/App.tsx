@@ -52,6 +52,8 @@ function App() {
   // photo is still showing then, so making a GIF or editing again would use the wrong photo.
   const [busy, setBusy] = useState<"opening" | "applying" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The size the person picked. A photo too small for it gets the next smaller size, but the pick
+  // is kept, so it comes back for the next, bigger photo.
   const [gifSizeId, setGifSizeId] = useState<GifSizeId>(DEFAULT_GIF_SIZE);
   const [gifSize, setGifSize] = useState<Size | null>(null);
   const [gifSrc, setGifSrc] = useState<string | null>(null);
@@ -101,7 +103,6 @@ function App() {
     setBusy(null);
     const natural = { width: image.naturalWidth, height: image.naturalHeight };
     setPhotoSize(natural);
-    setGifSizeId((id) => closestAvailable(natural, id));
     setPlacement(defaultPlacement(width, height));
     setFaceStatus("looking");
 
@@ -119,6 +120,14 @@ function App() {
         console.error("Face detection failed:", error);
         setFaceStatus("failed");
       });
+  };
+
+  // A photo the browser can't show (HEIC on most browsers, a damaged file, or an edited photo that
+  // failed to decode) never fires onLoad. Go back to picking a photo and say why.
+  const handlePhotoError = () => {
+    if (!imageSrc) return;
+    resetApp();
+    setError("Couldn't open this photo. Try a JPG or PNG.");
   };
 
   const forgetEditedPhoto = () => {
@@ -186,7 +195,7 @@ function App() {
     if (!image || !sunglasses || !photoSize || busy) return;
     const imageRect = image.getBoundingClientRect();
     const sunglassesRect = sunglasses.getBoundingClientRect();
-    const output = sizeFor(photoSize, gifSizeId);
+    const output = sizeFor(photoSize, closestAvailable(photoSize, gifSizeId));
     setIsCreatingGif(true);
     setError(null);
 
@@ -272,7 +281,12 @@ function App() {
               className="image-preview"
               style={{ position: "relative", width: "fit-content", margin: "0 auto" }}
             >
-              <UploadedImage ref={imageRef} src={imageSrc ?? undefined} onLoad={handlePhotoLoad} />
+              <UploadedImage
+                ref={imageRef}
+                src={imageSrc ?? undefined}
+                onLoad={handlePhotoLoad}
+                onError={handlePhotoError}
+              />
               <Sunglasses ref={sunglassesRef} placement={placement} onUserMove={handleUserMove} />
             </div>
             <p className="face-status" role="status">
@@ -296,7 +310,7 @@ function App() {
         {showCreateGifButton && photoSize && !editing && (
           <SizePicker
             photo={photoSize}
-            value={gifSizeId}
+            value={closestAvailable(photoSize, gifSizeId)}
             onChange={setGifSizeId}
             disabled={isCreatingGif || !!busy}
           />

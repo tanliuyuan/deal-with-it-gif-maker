@@ -206,6 +206,54 @@ test("sizes bigger than the photo can't be picked", async () => {
   expect(screen.getByRole("radio", { name: /small/i })).toBeChecked();
 });
 
+test("keeps the size picked for when a later photo is big enough again", async () => {
+  const user = await uploadPhoto(); // 1000×800
+  await user.click(screen.getByRole("radio", { name: /large/i }));
+
+  // A crop makes the photo too small for Large, so the next smaller size is used...
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(400);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(300);
+  await openEditor(user);
+  await user.click(screen.getByRole("button", { name: "Rotate right" }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+  await loadEditedPhoto();
+  expect(screen.getByRole("radio", { name: /small/i })).toBeChecked();
+
+  // ...and Large comes back once the photo is big enough for it.
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(800);
+  mockRenderEdited.mockResolvedValue("blob:edited-again");
+  await openEditor(user);
+  await user.click(screen.getByRole("button", { name: "Rotate right" }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+  const photo = await waitFor(() => {
+    const img = screen.getByAltText("UploadedImage");
+    expect(img).toHaveAttribute("src", "blob:edited-again");
+    return img;
+  });
+  fireEvent.load(photo);
+  expect(await screen.findByRole("radio", { name: /large/i })).toBeChecked();
+});
+
+test("a photo the browser can't open goes back to picking one, and says why", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.upload(
+    screen.getByLabelText(/choose your photo/i),
+    new File(["fake"], "photo.heic", { type: "image/heic" }),
+  );
+  const image = await waitFor(() => {
+    const img = screen.getByAltText("UploadedImage");
+    expect(img).toHaveAttribute("src");
+    return img;
+  });
+  fireEvent.error(image);
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't open this photo/i);
+  expect(screen.getByLabelText(/choose your photo/i)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /deal with it/i })).not.toBeInTheDocument();
+});
+
 // GIF frames are drawn with pauses in between, so wait until the GIF is actually made.
 async function makeTheGif(user: ReturnType<typeof userEvent.setup>) {
   const calls = createGIF.mock.calls.length;
@@ -261,6 +309,17 @@ test("a square crop is the biggest centered square", async () => {
   await user.click(screen.getByRole("button", { name: /done/i }));
 
   expect(mockRenderEdited.mock.calls[0][1].crop).toEqual({ x: 0.1, y: 0, width: 0.8, height: 1 });
+});
+
+test("reopening the editor on a square crop keeps it square", async () => {
+  const user = await uploadPhoto();
+  await openEditor(user);
+  await user.click(screen.getByRole("radio", { name: /square/i }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+  await loadEditedPhoto();
+
+  await openEditor(user);
+  expect(screen.getByRole("radio", { name: /square/i })).toBeChecked();
 });
 
 test("Done without changes keeps the original photo", async () => {
