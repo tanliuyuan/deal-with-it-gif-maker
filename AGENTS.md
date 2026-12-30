@@ -79,6 +79,11 @@ Read `README.md` first for what the app does and how to run it.
 - `Sunglasses.tsx` uses `react-moveable` for dragging and scaling. Scaling works through the CSS
   `transform` (`e.drag.transform`), not by changing width/height, which is why GIF making reads the
   bounding box instead of the element's `width`.
+- Pinching is handled by `Sunglasses.tsx` itself, not Moveable: two fingers anywhere on the photo
+  (`pinchArea`) resize the sunglasses around the point between them (`pinch()` in `placement.ts`).
+  Moveable's `pinchable` only worked with both fingers on the sunglasses, so it's off. The photo has
+  `touch-action: pan-x pan-y`, so a pinch there doesn't zoom the page but one finger still scrolls.
+  jsdom can't do multi-touch; check gestures in a real browser (Chrome's `Input.dispatchTouchEvent`).
 - `gifenc` has no types; `src/gifenc.d.ts` declares only the parts the app uses. Extend it there.
 - Canvas size limits: iOS Safari refuses canvases over 16,777,216 pixels, and `getContext("2d")` or
   `toBlob` then return null. Editing canvases are capped at `MAX_CANVAS_PIXELS` (photos above that

@@ -168,6 +168,8 @@ body {
 }
 
 .image-preview {
+  /* Two fingers on the photo resize the sunglasses instead of zooming the page. One still scrolls. */
+  touch-action: pan-x pan-y;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);

@@ -37,3 +37,25 @@ export function defaultPlacement(photoWidth: number, photoHeight: number): Place
   const height = (width / SUNGLASSES_IMAGE.width) * SUNGLASSES_IMAGE.height;
   return { x: (photoWidth - width) / 2, y: photoHeight / 3 - height / 2, width };
 }
+
+/** The smallest the sunglasses can be pinched down to, in pixels wide. */
+export const MIN_PINCH_WIDTH = 24;
+
+/**
+ * Where the sunglasses go when two fingers move from `from` to `to`: resized by how much the
+ * fingers spread or close, around the point between them, and moved along with that point.
+ */
+export function pinch(start: Placement, from: [Point, Point], to: [Point, Point]): Placement {
+  const before = Math.hypot(from[1].x - from[0].x, from[1].y - from[0].y);
+  const after = Math.hypot(to[1].x - to[0].x, to[1].y - to[0].y);
+  const width =
+    before > 0 ? Math.max(MIN_PINCH_WIDTH, (start.width * after) / before) : start.width;
+  const scale = width / start.width;
+  const fromMiddle = { x: (from[0].x + from[1].x) / 2, y: (from[0].y + from[1].y) / 2 };
+  const toMiddle = { x: (to[0].x + to[1].x) / 2, y: (to[0].y + to[1].y) / 2 };
+  return {
+    x: toMiddle.x + (start.x - fromMiddle.x) * scale,
+    y: toMiddle.y + (start.y - fromMiddle.y) * scale,
+    width,
+  };
+}
