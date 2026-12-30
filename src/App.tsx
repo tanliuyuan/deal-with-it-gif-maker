@@ -4,28 +4,27 @@ import CreateGifButton from "./components/CreateGifButton";
 import Gif from "./components/Gif";
 import gifshot from "gifshot";
 import ImageUpload from "./components/ImageUpload";
-import React, { useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Sunglasses from "./components/Sunglasses";
 import UploadedImage from "./components/UploadedImage";
 
 function App() {
-  const imageRef = useRef();
-  const sunglassesRef = useRef();
-  const [imageSrc, setimageSrc] = useState(null);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const sunglassesRef = useRef<HTMLImageElement>(null);
+  const [imageSrc, setimageSrc] = useState<string | null>(null);
   const [imageWidth, setImageWidth] = useState(0);
-  const [gifSrc, setGifSrc] = useState(null);
+  const [gifSrc, setGifSrc] = useState<string | null>(null);
   const [showUploadedImage, setShowUploadedImage] = useState(false);
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [isCreatingGif, setIsCreatingGif] = useState(false);
 
-  const handleImageUpload = (event) => {
+  const handleImageUpload = (file: File | undefined) => {
     const reader = new FileReader();
     const imageWidth = 128;
 
-    let file = event.target.files[0];
-    reader.onloadend = (e) => {
-      setimageSrc(e.target.result);
+    reader.onloadend = () => {
+      setimageSrc(reader.result as string);
       setImageWidth(imageWidth);
     };
     if (file) {
@@ -37,46 +36,36 @@ function App() {
   };
 
   const drawGifFrame = (
-    image,
-    sunglasses,
-    sunglassesX,
-    sunglassesY,
-    sunglassesWidth,
-    sunglassesHeight
+    image: HTMLImageElement,
+    sunglasses: HTMLImageElement,
+    sunglassesX: number,
+    sunglassesY: number,
+    sunglassesWidth: number,
+    sunglassesHeight: number,
   ) => {
     const canvas = document.createElement("canvas");
     canvas.width = image.width;
     canvas.height = image.height;
-    const ctx = canvas.getContext("2d");
+    const ctx = canvas.getContext("2d")!;
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, image.width, image.height);
-    ctx.drawImage(
-      sunglasses,
-      sunglassesX,
-      sunglassesY,
-      sunglassesWidth,
-      sunglassesHeight
-    );
+    ctx.drawImage(sunglasses, sunglassesX, sunglassesY, sunglassesWidth, sunglassesHeight);
     return canvas.toDataURL("image/png");
   };
 
   const handleGifCreation = () => {
-    setIsCreatingGif(true);
     const image = imageRef.current;
     const sunglasses = sunglassesRef.current;
+    if (!image || !sunglasses) return;
+    setIsCreatingGif(true);
     const imageRect = image.getBoundingClientRect();
     const sunglassesRect = sunglasses.getBoundingClientRect();
-    console.log(sunglassesRect);
 
     const images = [];
 
     // draw gif frame by frame
-    for (
-      let i = -sunglasses.height;
-      i <= sunglassesRect.top - imageRect.top;
-      i += 2
-    ) {
+    for (let i = -sunglasses.height; i <= sunglassesRect.top - imageRect.top; i += 2) {
       images.push(
         drawGifFrame(
           image,
@@ -84,8 +73,8 @@ function App() {
           sunglassesRect.left - imageRect.left,
           i,
           sunglassesRect.width,
-          sunglassesRect.height
-        )
+          sunglassesRect.height,
+        ),
       );
     }
 
@@ -98,8 +87,8 @@ function App() {
           sunglassesRect.left - imageRect.left,
           sunglassesRect.top - imageRect.top,
           sunglassesRect.width,
-          sunglassesRect.height
-        )
+          sunglassesRect.height,
+        ),
       );
     }
 
@@ -109,7 +98,7 @@ function App() {
         gifWidth: image.width,
         gifHeight: image.height,
         numFrames: 5,
-        numWorkders: 5,
+        numWorkers: 5,
         frameDuration: 0.01,
         sampleInterval: 10,
       },
@@ -123,14 +112,15 @@ function App() {
         setShowUploadedImage(false);
         setShowCreateGifButton(false);
         setShowGif(true);
-      }
+      },
     );
   };
 
   const handleDownload = () => {
-    const link = document.createElement('a');
+    const link = document.createElement("a");
+    if (!gifSrc) return;
     link.href = gifSrc;
-    link.download = 'deal-with-it.gif';
+    link.download = "deal-with-it.gif";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -153,35 +143,36 @@ function App() {
       </div>
 
       <div className="main-container">
-        {!showUploadedImage && !showGif && (
-          <ImageUpload onUpload={handleImageUpload} />
-        )}
+        {!showUploadedImage && !showGif && <ImageUpload onUpload={handleImageUpload} />}
 
         {showUploadedImage && (
           <div className="image-container fade-in">
-            <div className="image-preview" style={{ position: "relative", width: "100%", height: "100%" }}>
-              <UploadedImage ref={imageRef} src={imageSrc} width={imageWidth} />
+            <div
+              className="image-preview"
+              style={{ position: "relative", width: "100%", height: "100%" }}
+            >
+              <UploadedImage ref={imageRef} src={imageSrc ?? undefined} width={imageWidth} />
               <Sunglasses ref={sunglassesRef} width={imageWidth / 2} />
             </div>
           </div>
         )}
 
         {showCreateGifButton && (
-          <CreateGifButton 
-            onClick={handleGifCreation} 
+          <CreateGifButton
+            onClick={handleGifCreation}
             disabled={isCreatingGif}
             isLoading={isCreatingGif}
           />
         )}
 
-        {isCreatingGif && (
-          <div className="loading-spinner"></div>
-        )}
+        {isCreatingGif && <div className="loading-spinner"></div>}
 
         {showGif && (
           <div className="gif-result-card">
-            <Gif src={gifSrc} />
-            <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Gif src={gifSrc ?? undefined} />
+            <div
+              style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}
+            >
               <button className="download-button" onClick={handleDownload}>
                 ⬇ Download GIF
               </button>
