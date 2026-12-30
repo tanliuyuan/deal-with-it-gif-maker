@@ -1,4 +1,5 @@
 import { closestAvailable, gifSize, isGifSizeAvailable, originalLabel } from "./gifSize";
+import { MAX_CANVAS_SIDE } from "./photoEdits";
 
 const landscape = { width: 1600, height: 1200 };
 const portrait = { width: 1535, height: 1920 };
@@ -37,4 +38,12 @@ test("Original keeps a 12 MP photo whole, and scales down a 48 MP one (called Ma
   expect(max.width * max.height).toBeLessThanOrEqual(16_000_000);
   expect(max.width / max.height).toBeCloseTo(8064 / 6048, 2);
   expect(originalLabel(fortyEight)).toBe("Max");
+});
+
+test("a long panorama under the pixel cap still gets its longest side capped (called Max)", () => {
+  const panorama = { width: 70_000, height: 200 }; // 14 MP, but far wider than a canvas can be
+  const max = gifSize(panorama, "original");
+  // Scaled to fit 16,384px wide, rounded down: 200 × 16,384 / 70,000 = 46.8.
+  expect(max).toEqual({ width: MAX_CANVAS_SIDE, height: 46 });
+  expect(originalLabel(panorama)).toBe("Max");
 });

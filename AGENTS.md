@@ -83,11 +83,17 @@ Read `README.md` first for what the app does and how to run it.
 - Canvas size limits: iOS Safari refuses canvases over 16,777,216 pixels, and `getContext("2d")` or
   `toBlob` then return null. Editing canvases are capped at `MAX_CANVAS_PIXELS` (photos above that
   are scaled down when edited), the editor preview at `PREVIEW_PIXELS`, and GIFs at `MAX_GIF_PIXELS`
-  (16 MP, so a 12 MP phone photo stays whole and "Original" becomes "Max" only for bigger photos). Keep new canvases under these caps, and
+  (16 MP, so a 12 MP phone photo stays whole and "Original" becomes "Max" only for bigger photos).
+  Every canvas side is also capped at `MAX_CANVAS_SIDE` (16,384px) for long panoramas. Keep new canvases under these caps, and
   show failures with `setError`, not only in the console.
 - `busy` in `App.tsx` covers the editor opening and the time from Done until the edited photo has
   loaded. Anything that reads the photo (making a GIF, opening the editor, the size picker) must be
   disabled while it's set.
+- The sunglasses and the crop box are placed in screen pixels, and the photo's size on screen
+  follows the window. `useOnResize.ts` reports size changes, and `App.tsx` and `PhotoEditor.tsx`
+  rescale with it. It measures with ResizeObserver's `contentRect`, not `img.width`: a hidden image
+  (the photo while the editor is open) reports its natural width, which once moved the sunglasses
+  to 0×0. Tests use the fake in `src/test/resizeObserver.ts`; `resizeAll()` simulates a resize.
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
 
 ## Ground rules
@@ -105,5 +111,3 @@ Read `README.md` first for what the app does and how to run it.
   shots or wide shots are often missed.
 - The GIF uses one 255-color palette for the whole animation, with no dithering, so smooth
   gradients (skies, skin) can show some banding, especially at large sizes.
-- The sunglasses' position is in editor pixels, so resizing the window (or rotating a phone) after
-  placing them can shift them relative to the photo.

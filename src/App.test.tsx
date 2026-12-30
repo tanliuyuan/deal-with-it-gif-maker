@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { findEyes } from "./faceDetection";
 import { makeGif } from "./makeGif";
 import { renderEdited } from "./photoEdits";
 import { placeOnEyes } from "./placement";
+import { resizeAll } from "./test/resizeObserver";
 
 // jsdom has no canvas or layout engine, and react-moveable needs both.
 vi.mock("react-moveable", () => ({ default: () => null }));
@@ -107,6 +108,32 @@ test("puts the sunglasses on the face it finds", async () => {
   const [x, y] = sunglasses.style.transform.match(/-?[\d.]+/g)!.map(Number);
   expect(x).toBeCloseTo(expected.x, 2);
   expect(y).toBeCloseTo(expected.y, 2);
+});
+
+// Makes the photo (and the editor's preview) show at a new size, as a window resize would.
+function showPhotoAt(width: number, height: number) {
+  vi.spyOn(HTMLImageElement.prototype, "width", "get").mockReturnValue(width);
+  vi.spyOn(HTMLImageElement.prototype, "height", "get").mockReturnValue(height);
+  act(() => resizeAll());
+}
+
+const box = (left: number, top: number, width: number, height: number) =>
+  ({ left, top, width, height }) as DOMRect;
+
+test("the sunglasses stay on the same spot when the photo changes size on screen", async () => {
+  await uploadPhoto(); // shown at 480×384
+  const sunglasses = screen.getByAltText("Sunglasses");
+  // Where they are on screen: 120px right of and 60px below the photo's corner, 200px wide.
+  vi.spyOn(screen.getByAltText("UploadedImage"), "getBoundingClientRect").mockReturnValue(
+    box(10, 20, 240, 192),
+  );
+  vi.spyOn(sunglasses, "getBoundingClientRect").mockReturnValue(box(130, 80, 200, 32));
+
+  showPhotoAt(240, 192); // half the size
+
+  expect(parseFloat(sunglasses.style.width)).toBeCloseTo(100);
+  const [x, y] = sunglasses.style.transform.match(/-?[\d.]+/g)!.map(Number);
+  expect([x, y]).toEqual([60, 30]);
 });
 
 test("says so when there's no face", async () => {
@@ -311,6 +338,18 @@ test("Square on an already square photo is remembered without redrawing the phot
   expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
   await openEditor(user);
   expect(screen.getByRole("radio", { name: /square/i })).toBeChecked();
+});
+
+test("the crop box follows the photo when it changes size on screen", async () => {
+  const user = await uploadPhoto(); // 1000×800, shown at 480×384
+  await openEditor(user);
+  await user.click(screen.getByRole("radio", { name: /square/i }));
+  const cropBox = screen.getByTestId("crop-box");
+  expect(cropBox.style.left).toBe("48px"); // 10% in
+
+  showPhotoAt(240, 192);
+  expect(cropBox.style.left).toBe("24px");
+  expect(cropBox.style.width).toBe("192px");
 });
 
 test("Done without changes keeps the original photo", async () => {
