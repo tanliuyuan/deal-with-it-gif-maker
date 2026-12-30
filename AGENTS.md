@@ -28,8 +28,6 @@ Read `README.md` first for what the app does and how to run it.
   - Don't add requests to other sites (CDNs, Google Fonts, analytics). The README says everything
     comes from the app's own site; if that ever has to change, update the README's
     "Your photo stays on your device" section in the same change.
-  - `src/index.css` imports Google Fonts but isn't imported anywhere, so the font is never loaded.
-    Don't import it without self-hosting the font first.
   - When you verify a change in a browser, check the Network tab, or record request hosts, to confirm
     the only host is the app's own.
 - `App.tsx` holds all state. `handleGifCreation` reads the on-screen positions of the photo and the
