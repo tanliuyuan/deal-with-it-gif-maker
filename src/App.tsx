@@ -23,9 +23,9 @@ import UploadedImage from "./components/UploadedImage";
 type FaceStatus = "idle" | "looking" | "found" | "none" | "failed";
 
 const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
-  idle: "Drag the sunglasses into place. Drag a corner to resize them.",
+  idle: "Drag the sunglasses into place. Drag a corner or pinch to resize them.",
   looking: "Looking for a face…",
-  found: "Found a face! Drag the sunglasses or a corner to adjust.",
+  found: "Found a face! Drag the sunglasses, or pinch or drag a corner to resize.",
   none: "Couldn't find a face. Drag the sunglasses into place.",
   failed: "Couldn't look for a face. Drag the sunglasses into place.",
 };
@@ -38,6 +38,7 @@ const formatBytes = (bytes: number) =>
 function App() {
   const imageRef = useRef<HTMLImageElement>(null);
   const sunglassesRef = useRef<HTMLImageElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [imageSrc, setimageSrc] = useState<string | null>(null);
   const [photoSize, setPhotoSize] = useState<Size | null>(null);
   // The photo as picked, the edits applied to it, and the original loaded for the editor to draw.
@@ -303,6 +304,7 @@ function App() {
         {showUploadedImage && (
           <div className="image-container fade-in" hidden={!!editing}>
             <div
+              ref={previewRef}
               className="image-preview"
               style={{ position: "relative", width: "fit-content", margin: "0 auto" }}
             >
@@ -312,7 +314,12 @@ function App() {
                 onLoad={handlePhotoLoad}
                 onError={handlePhotoError}
               />
-              <Sunglasses ref={sunglassesRef} placement={placement} onUserMove={handleUserMove} />
+              <Sunglasses
+                ref={sunglassesRef}
+                placement={placement}
+                onUserMove={handleUserMove}
+                pinchArea={previewRef}
+              />
             </div>
             <p className="face-status" role="status">
               {busy === "applying"

@@ -1,4 +1,10 @@
-import { defaultPlacement, placeOnEyes, SUNGLASSES_IMAGE } from "./placement";
+import {
+  defaultPlacement,
+  MIN_PINCH_WIDTH,
+  pinch,
+  placeOnEyes,
+  SUNGLASSES_IMAGE,
+} from "./placement";
 
 // Where each lens center ends up on the photo for a given placement.
 function lensCenters(p: { x: number; y: number; width: number }) {
@@ -37,4 +43,71 @@ test("the default spot is centered and inside the photo", () => {
   expect(p.x + p.width / 2).toBeCloseTo(64);
   expect(p.x).toBeGreaterThanOrEqual(0);
   expect(p.y).toBeGreaterThanOrEqual(0);
+});
+
+describe("pinch", () => {
+  const start = { x: 100, y: 50, width: 80 };
+
+  test("spreading the fingers to twice as far apart doubles the size around the point between them", () => {
+    const p = pinch(
+      start,
+      [
+        { x: 120, y: 60 },
+        { x: 160, y: 60 },
+      ],
+      [
+        { x: 100, y: 60 },
+        { x: 180, y: 60 },
+      ],
+    );
+    expect(p.width).toBeCloseTo(160);
+    // The point between the fingers (140, 60) was 40px right of the left edge; now it's 80px.
+    expect(p.x).toBeCloseTo(60);
+    expect(p.y).toBeCloseTo(40);
+  });
+
+  test("moving both fingers together moves the sunglasses with them", () => {
+    const p = pinch(
+      start,
+      [
+        { x: 0, y: 0 },
+        { x: 50, y: 0 },
+      ],
+      [
+        { x: 30, y: 20 },
+        { x: 80, y: 20 },
+      ],
+    );
+    expect(p).toEqual({ x: 130, y: 70, width: 80 });
+  });
+
+  test("doesn't shrink them below the smallest size", () => {
+    const p = pinch(
+      start,
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+      ],
+      [
+        { x: 49, y: 0 },
+        { x: 51, y: 0 },
+      ],
+    );
+    expect(p.width).toBe(MIN_PINCH_WIDTH);
+  });
+
+  test("fingers that start on the same spot don't resize", () => {
+    const p = pinch(
+      start,
+      [
+        { x: 10, y: 10 },
+        { x: 10, y: 10 },
+      ],
+      [
+        { x: 0, y: 10 },
+        { x: 20, y: 10 },
+      ],
+    );
+    expect(p.width).toBe(80);
+  });
 });
