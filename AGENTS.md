@@ -99,6 +99,12 @@ Read `README.md` first for what the app does and how to run it.
   rescale with it. It measures with ResizeObserver's `contentRect`, not `img.width`: a hidden image
   (the photo while the editor is open) reports its natural width, which once moved the sunglasses
   to 0×0. Tests use the fake in `src/test/resizeObserver.ts`; `resizeAll()` simulates a resize.
+- The site has a light and a dark theme, picked by the system setting (`prefers-color-scheme`). All
+  colors are CSS variables at the top of `App.css`, with the dark values in the media query below
+  them; use those variables for new colors (no inline colors in components). `color-scheme: light
+  dark` is what keeps browsers' automatic dark modes (iOS, Chrome) from darkening the page
+  themselves, which hid the gradient title. Check both themes when changing the look (puppeteer's
+  `emulateMediaFeatures`, plus CDP `Emulation.setAutoDarkModeOverride` for the automatic one).
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
 
 ## Ground rules

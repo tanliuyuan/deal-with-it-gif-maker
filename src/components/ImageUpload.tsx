@@ -47,26 +47,8 @@ const ImageUpload = ({ onUpload }: Props) => {
           Choose Your Photo
         </label>
       </div>
-      <p
-        style={{
-          marginTop: "1.5rem",
-          color: "#4a5568",
-          fontSize: "1rem",
-          fontWeight: "500",
-        }}
-      >
-        or drag and drop an image here
-      </p>
-      <p
-        style={{
-          marginTop: "0.5rem",
-          color: "#718096",
-          fontSize: "0.9rem",
-          fontWeight: "400",
-        }}
-      >
-        Supports JPG, PNG, GIF
-      </p>
+      <p className="upload-hint">or drag and drop an image here</p>
+      <p className="upload-formats">Supports JPG, PNG, GIF</p>
     </div>
   );
 };
