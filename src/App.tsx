@@ -5,8 +5,19 @@ import Gif from "./components/Gif";
 import gifshot from "gifshot";
 import ImageUpload from "./components/ImageUpload";
 import { useRef, useState } from "react";
+import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
 import Sunglasses from "./components/Sunglasses";
 import UploadedImage from "./components/UploadedImage";
+
+type FaceStatus = "idle" | "looking" | "found" | "none" | "failed";
+
+const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
+  idle: "Drag the sunglasses into place. Drag a corner to resize them.",
+  looking: "Looking for a face…",
+  found: "Found a face! Drag the sunglasses or a corner to adjust.",
+  none: "Couldn't find a face. Drag the sunglasses into place.",
+  failed: "Couldn't look for a face. Drag the sunglasses into place.",
+};
 
 function App() {
   const imageRef = useRef<HTMLImageElement>(null);
@@ -18,6 +29,12 @@ function App() {
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [isCreatingGif, setIsCreatingGif] = useState(false);
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [faceStatus, setFaceStatus] = useState<FaceStatus>("idle");
+  // Face detection can finish after the person has moved the sunglasses or picked another photo.
+  // These let a late result know it should be ignored.
+  const userMovedRef = useRef(false);
+  const photoIdRef = useRef(0);
 
   const handleImageUpload = (file: File | undefined) => {
     const reader = new FileReader();
@@ -30,9 +47,44 @@ function App() {
     if (file) {
       reader.readAsDataURL(file);
     }
+    photoIdRef.current++;
+    userMovedRef.current = false;
+    setPlacement(null);
+    setFaceStatus("idle");
     setShowUploadedImage(true);
     setShowCreateGifButton(true);
     setShowGif(false);
+  };
+
+  // Once the photo is on the page, show the sunglasses in a default spot, then look for a face and
+  // move them onto the eyes.
+  const handlePhotoLoad = () => {
+    const image = imageRef.current;
+    if (!image) return;
+    const { width, height } = image;
+    const photoId = photoIdRef.current;
+    setPlacement(defaultPlacement(width, height));
+    setFaceStatus("looking");
+
+    import("./faceDetection")
+      .then(({ findEyes }) => findEyes(image))
+      .then((eyes) => {
+        if (photoId !== photoIdRef.current) return;
+        if (!eyes) return setFaceStatus("none");
+        if (userMovedRef.current) return setFaceStatus("idle");
+        setPlacement(placeOnEyes(eyes, width, height));
+        setFaceStatus("found");
+      })
+      .catch((error: unknown) => {
+        if (photoId !== photoIdRef.current) return;
+        console.error("Face detection failed:", error);
+        setFaceStatus("failed");
+      });
+  };
+
+  const handleUserMove = () => {
+    userMovedRef.current = true;
+    if (faceStatus === "looking") setFaceStatus("idle");
   };
 
   const drawGifFrame = (
@@ -65,7 +117,7 @@ function App() {
     const images = [];
 
     // draw gif frame by frame
-    for (let i = -sunglasses.height; i <= sunglassesRect.top - imageRect.top; i += 2) {
+    for (let i = -sunglassesRect.height; i <= sunglassesRect.top - imageRect.top; i += 2) {
       images.push(
         drawGifFrame(
           image,
@@ -133,6 +185,9 @@ function App() {
     setShowCreateGifButton(false);
     setShowGif(false);
     setIsCreatingGif(false);
+    setPlacement(null);
+    setFaceStatus("idle");
+    photoIdRef.current++;
   };
 
   return (
@@ -149,11 +204,19 @@ function App() {
           <div className="image-container fade-in">
             <div
               className="image-preview"
-              style={{ position: "relative", width: "100%", height: "100%" }}
+              style={{ position: "relative", width: "fit-content", margin: "0 auto" }}
             >
-              <UploadedImage ref={imageRef} src={imageSrc ?? undefined} width={imageWidth} />
-              <Sunglasses ref={sunglassesRef} width={imageWidth / 2} />
+              <UploadedImage
+                ref={imageRef}
+                src={imageSrc ?? undefined}
+                width={imageWidth}
+                onLoad={handlePhotoLoad}
+              />
+              <Sunglasses ref={sunglassesRef} placement={placement} onUserMove={handleUserMove} />
             </div>
+            <p className="face-status" role="status">
+              {FACE_STATUS_TEXT[faceStatus]}
+            </p>
           </div>
         )}
 
