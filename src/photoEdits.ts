@@ -10,13 +10,22 @@ export type Rotation = 0 | 90 | 180 | 270;
  * left-to-right if `flipped`, then crop to `crop` (measured on the rotated and flipped photo).
  * Edits always start from the original, so editing again never loses more quality.
  */
-export type Edits = { rotation: Rotation; flipped: boolean; crop: Rect };
+/** `shape` is the crop shape picked in the editor; reopening it keeps a square crop square. */
+export type Edits = { rotation: Rotation; flipped: boolean; crop: Rect; shape: "free" | "square" };
 
 export const FULL: Rect = { x: 0, y: 0, width: 1, height: 1 };
-export const NO_EDITS: Edits = { rotation: 0, flipped: false, crop: FULL };
+export const NO_EDITS: Edits = { rotation: 0, flipped: false, crop: FULL, shape: "free" };
 
-export const isUnedited = (e: Edits) =>
-  e.rotation === 0 && !e.flipped && JSON.stringify(e.crop) === JSON.stringify(FULL);
+/** The smallest a crop can be, as a fraction of each side. */
+const MIN_CROP = 0.01;
+
+/** Whether two sets of edits give the same photo (the crop shape setting aside). */
+export const samePhoto = (a: Edits, b: Edits) =>
+  a.rotation === b.rotation &&
+  a.flipped === b.flipped &&
+  JSON.stringify(a.crop) === JSON.stringify(b.crop);
+
+export const isUnedited = (e: Edits) => samePhoto(e, NO_EDITS);
 
 // Rounds away floating-point noise, so flipping twice gives back exactly the same crop.
 const tidy = ({ x, y, width, height }: Rect): Rect => {
@@ -26,8 +35,8 @@ const tidy = ({ x, y, width, height }: Rect): Rect => {
 
 /** Keeps a crop inside the photo, at least 1% of it on each side. */
 export function clampToPhoto({ x, y, width, height }: Rect): Rect {
-  const w = Math.min(1, Math.max(0.01, width));
-  const h = Math.min(1, Math.max(0.01, height));
+  const w = Math.min(1, Math.max(MIN_CROP, width));
+  const h = Math.min(1, Math.max(MIN_CROP, height));
   return tidy({
     x: Math.min(1 - w, Math.max(0, x)),
     y: Math.min(1 - h, Math.max(0, y)),
@@ -73,17 +82,10 @@ export function squareCrop(image: Size): Rect {
  * stretch it out of square.
  */
 export function squareCropAt(image: Size, { x, y, width }: Pick<Rect, "x" | "y" | "width">): Rect {
-  // The widest a square can be, as a fraction of the width, and the smallest any crop can be.
-  const widest = Math.min(1, image.height / image.width);
-  const narrowest = Math.max(0.01, (0.01 * image.height) / image.width);
-  const w = Math.min(widest, Math.max(narrowest, width));
+  // As narrow as the minimum allows in both directions, and no wider than the biggest square.
+  const narrowest = Math.max(MIN_CROP, (MIN_CROP * image.height) / image.width);
+  const w = Math.min(squareCrop(image).width, Math.max(narrowest, width));
   return clampToPhoto({ x, y, width: w, height: (w * image.width) / image.height });
-}
-
-/** Whether a crop is square in the photo's pixels (within a pixel) and not the whole photo. */
-export function isSquareCrop(image: Size, crop: Rect): boolean {
-  const whole = crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
-  return !whole && Math.abs(crop.width * image.width - crop.height * image.height) <= 1;
 }
 
 /** The cropped area in pixels on an image of this size, rounded to whole pixels. */

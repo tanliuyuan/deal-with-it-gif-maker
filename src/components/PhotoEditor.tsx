@@ -5,7 +5,6 @@ import {
   clampToPhoto,
   flip,
   FULL,
-  isSquareCrop,
   NO_EDITS,
   renderPreview,
   rotate,
@@ -29,12 +28,7 @@ type Shape = "free" | "square";
 const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) => {
   const natural = { width: photo.naturalWidth, height: photo.naturalHeight };
   const [edits, setEdits] = useState(initialEdits);
-  // Reopening the editor on a square crop keeps it square when it's moved or resized.
-  const [shape, setShape] = useState<Shape>(() =>
-    isSquareCrop(rotatedSize(natural, initialEdits.rotation), initialEdits.crop)
-      ? "square"
-      : "free",
-  );
+  const { shape } = edits;
   const [preview, setPreview] = useState<string | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const [shown, setShown] = useState<{ width: number; height: number } | null>(null);
@@ -97,8 +91,7 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
   };
 
   const chooseShape = (next: Shape) => {
-    setShape(next);
-    setEdits((e) => ({ ...e, crop: next === "square" ? squareCrop(rotated) : FULL }));
+    setEdits((e) => ({ ...e, shape: next, crop: next === "square" ? squareCrop(rotated) : FULL }));
   };
 
   const turn = (direction: "left" | "right") =>
@@ -189,14 +182,7 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
       </fieldset>
 
       <div className="editor-actions">
-        <button
-          type="button"
-          className="link-button"
-          onClick={() => {
-            setShape("free");
-            setEdits(NO_EDITS);
-          }}
-        >
+        <button type="button" className="link-button" onClick={() => setEdits(NO_EDITS)}>
           Reset
         </button>
         <button type="button" className="secondary-button" onClick={onCancel}>

@@ -12,7 +12,7 @@ import {
   type Size,
 } from "./gifSize";
 import { makeGif, type Gif as GifFile } from "./makeGif";
-import { isUnedited, NO_EDITS, renderEdited, type Edits } from "./photoEdits";
+import { isUnedited, NO_EDITS, renderEdited, samePhoto, type Edits } from "./photoEdits";
 import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
 import PhotoEditor from "./components/PhotoEditor";
 import SizePicker from "./components/SizePicker";
@@ -64,6 +64,8 @@ function App() {
   // These let a late result know it should be ignored.
   const userMovedRef = useRef(false);
   const photoIdRef = useRef(0);
+  // The size the GIF is made at: the pick, or the next smaller one if the photo is too small for it.
+  const sizeId = photoSize && closestAvailable(photoSize, gifSizeId);
 
   const handleImageUpload = (file: File | undefined) => {
     const reader = new FileReader();
@@ -152,7 +154,9 @@ function App() {
   const applyEdits = (next: Edits) => {
     const original = editing;
     setEditing(null);
-    if (!original || !originalSrc || JSON.stringify(next) === JSON.stringify(edits)) return;
+    if (!original || !originalSrc) return;
+    // Only the crop shape setting changed: the photo stays as it is.
+    if (samePhoto(next, edits)) return setEdits(next);
     const showPhoto = (src: string) => {
       photoIdRef.current++;
       userMovedRef.current = false;
@@ -189,10 +193,10 @@ function App() {
   const handleGifCreation = () => {
     const image = imageRef.current;
     const sunglasses = sunglassesRef.current;
-    if (!image || !sunglasses || !photoSize || busy) return;
+    if (!image || !sunglasses || !photoSize || !sizeId || busy) return;
     const imageRect = image.getBoundingClientRect();
     const sunglassesRect = sunglasses.getBoundingClientRect();
-    const output = sizeFor(photoSize, closestAvailable(photoSize, gifSizeId));
+    const output = sizeFor(photoSize, sizeId);
     setIsCreatingGif(true);
     setError(null);
 
@@ -305,10 +309,10 @@ function App() {
           </div>
         )}
 
-        {showCreateGifButton && photoSize && !editing && (
+        {showCreateGifButton && photoSize && sizeId && !editing && (
           <SizePicker
             photo={photoSize}
-            value={closestAvailable(photoSize, gifSizeId)}
+            value={sizeId}
             onChange={setGifSizeId}
             disabled={isCreatingGif || !!busy}
           />
