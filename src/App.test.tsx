@@ -53,13 +53,18 @@ async function uploadPhoto() {
   return user;
 }
 
-// jsdom never loads images, so fire the load event the app waits for.
-async function loadPhoto() {
-  const image = await waitFor(() => {
+// The photo once it has a src (optionally a given one). jsdom never loads images, so tests fire
+// the load or error event the app waits for themselves.
+const findPhoto = (src?: string) =>
+  waitFor(() => {
     const img = screen.getByAltText("UploadedImage");
-    expect(img).toHaveAttribute("src");
+    if (src) expect(img).toHaveAttribute("src", src);
+    else expect(img).toHaveAttribute("src");
     return img as HTMLImageElement;
   });
+
+async function loadPhoto() {
+  const image = await findPhoto();
   fireEvent.load(image);
   return image;
 }
@@ -226,12 +231,7 @@ test("keeps the size picked for when a later photo is big enough again", async (
   await openEditor(user);
   await user.click(screen.getByRole("button", { name: "Rotate right" }));
   await user.click(screen.getByRole("button", { name: /done/i }));
-  const photo = await waitFor(() => {
-    const img = screen.getByAltText("UploadedImage");
-    expect(img).toHaveAttribute("src", "blob:edited-again");
-    return img;
-  });
-  fireEvent.load(photo);
+  await loadEditedPhoto("blob:edited-again");
   expect(await screen.findByRole("radio", { name: /large/i })).toBeChecked();
 });
 
@@ -242,12 +242,7 @@ test("a photo the browser can't open goes back to picking one, and says why", as
     screen.getByLabelText(/choose your photo/i),
     new File(["fake"], "photo.heic", { type: "image/heic" }),
   );
-  const image = await waitFor(() => {
-    const img = screen.getByAltText("UploadedImage");
-    expect(img).toHaveAttribute("src");
-    return img;
-  });
-  fireEvent.error(image);
+  fireEvent.error(await findPhoto());
 
   expect(await screen.findByRole("alert")).toHaveTextContent(/couldn't open this photo/i);
   expect(screen.getByLabelText(/choose your photo/i)).toBeInTheDocument();
@@ -275,12 +270,7 @@ test("rotating the photo shows the edited photo and looks for the face again", a
   await user.click(screen.getByRole("button", { name: /done/i }));
 
   expect(mockRenderEdited.mock.calls[0][1]).toMatchObject({ rotation: 90, flipped: false });
-  const photo = await waitFor(() => {
-    const img = screen.getByAltText("UploadedImage");
-    expect(img).toHaveAttribute("src", "blob:edited");
-    return img;
-  });
-  fireEvent.load(photo);
+  await loadEditedPhoto();
   await waitFor(() => expect(mockFindEyes).toHaveBeenCalledTimes(2));
   expect(screen.getByRole("button", { name: /deal with it/i })).toBeInTheDocument();
 });
@@ -318,6 +308,19 @@ test("reopening the editor on a square crop keeps it square", async () => {
   await user.click(screen.getByRole("button", { name: /done/i }));
   await loadEditedPhoto();
 
+  await openEditor(user);
+  expect(screen.getByRole("radio", { name: /square/i })).toBeChecked();
+});
+
+test("Square on an already square photo is remembered without redrawing the photo", async () => {
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(1000);
+  const user = await uploadPhoto(); // 1000×1000
+  await openEditor(user);
+  await user.click(screen.getByRole("radio", { name: /square/i }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(mockRenderEdited).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
   await openEditor(user);
   expect(screen.getByRole("radio", { name: /square/i })).toBeChecked();
 });
@@ -362,11 +365,6 @@ test("says so when edits can't be applied", async () => {
   expect(screen.getByRole("button", { name: /deal with it/i })).toBeEnabled();
 });
 
-async function loadEditedPhoto() {
-  const photo = await waitFor(() => {
-    const img = screen.getByAltText("UploadedImage");
-    expect(img).toHaveAttribute("src", "blob:edited");
-    return img;
-  });
-  fireEvent.load(photo);
+async function loadEditedPhoto(src = "blob:edited") {
+  fireEvent.load(await findPhoto(src));
 }

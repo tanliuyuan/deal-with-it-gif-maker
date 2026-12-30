@@ -2,11 +2,11 @@ import {
   clampToPhoto,
   cropPixels,
   flip,
-  isSquareCrop,
   isUnedited,
   NO_EDITS,
   rotate,
   rotatedSize,
+  samePhoto,
   squareCrop,
   squareCropAt,
   type Edits,
@@ -100,15 +100,10 @@ test("a square crop dragged too wide stays square and inside the photo", () => {
   // 0.9 of the width would be 360px, taller than the photo.
   const crop = squareCropAt(size, { x: 0.05, y: 0, width: 0.9 });
   expect(cropPixels(size, crop)).toEqual({ x: 20, y: 0, width: 300, height: 300 });
-  expect(isSquareCrop(size, crop)).toBe(true);
 });
 
-test("knows a square crop when it sees one", () => {
-  const size = { width: 400, height: 300 };
-  expect(isSquareCrop(size, squareCrop(size))).toBe(true);
-  expect(isSquareCrop(size, { x: 0, y: 0, width: 0.5, height: 0.5 })).toBe(false);
-  // The whole photo isn't a square crop, even when the photo is square.
-  expect(isSquareCrop({ width: 300, height: 300 }, { x: 0, y: 0, width: 1, height: 1 })).toBe(
-    false,
-  );
+test("the crop shape setting alone doesn't change the photo", () => {
+  expect(isUnedited({ ...NO_EDITS, shape: "square" })).toBe(true);
+  expect(samePhoto(NO_EDITS, { ...NO_EDITS, shape: "square" })).toBe(true);
+  expect(samePhoto(NO_EDITS, flip(NO_EDITS))).toBe(false);
 });
