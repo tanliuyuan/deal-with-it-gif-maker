@@ -10,9 +10,42 @@
   --text-dark: #1a1a1a;
   --text-medium: #4a5568;
   --text-light: #718096;
-  --white: #ffffff;
   --glass-bg: rgba(255, 255, 255, 0.25);
+  --glass-bg-hover: rgba(255, 255, 255, 0.35);
   --glass-border: rgba(255, 255, 255, 0.18);
+  --title-gradient: linear-gradient(135deg, #1a1a1a 0%, #4a5568 100%);
+  /* Buttons and options that sit on the glass cards. */
+  --surface: rgba(255, 255, 255, 0.8);
+  --surface-selected: #ffffff;
+  --surface-border: rgba(0, 0, 0, 0.08);
+  --photo-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+  --error-bg: rgba(254, 226, 226, 0.9);
+  --error-text: #991b1b;
+
+  /* The site has its own dark theme below. Saying so stops browsers (like iOS's automatic dark
+     mode) from darkening the light theme themselves, which hid the title. */
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background-gradient: linear-gradient(135deg, #0b2530 0%, #1e1530 50%, #2a1a12 100%);
+    --card-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    --card-hover-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+    --text-dark: #f1f5f9;
+    --text-medium: #cbd5e1;
+    --text-light: #94a3b8;
+    --glass-bg: rgba(30, 41, 59, 0.45);
+    --glass-bg-hover: rgba(30, 41, 59, 0.6);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --title-gradient: linear-gradient(135deg, #ffffff 0%, #94a3b8 100%);
+    --surface: rgba(51, 65, 85, 0.7);
+    --surface-selected: #334155;
+    --surface-border: rgba(255, 255, 255, 0.1);
+    --photo-shadow: 0 8px 25px rgba(0, 0, 0, 0.5);
+    --error-bg: rgba(127, 29, 29, 0.6);
+    --error-text: #fecaca;
+  }
 }
 
 * {
@@ -21,6 +54,7 @@
 
 body {
   background: var(--background-gradient);
+  color: var(--text-dark);
   min-height: 100vh;
   font-family:
     "Plus Jakarta Sans",
@@ -56,7 +90,7 @@ body {
 .app-title {
   font-size: 3.5rem;
   font-weight: 800;
-  background: linear-gradient(135deg, #1a1a1a 0%, #4a5568 100%);
+  background: var(--title-gradient);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -97,7 +131,7 @@ body {
 .upload-card:hover {
   box-shadow: var(--card-hover-shadow);
   transform: translateY(-8px);
-  background: rgba(255, 255, 255, 0.35);
+  background: var(--glass-bg-hover);
 }
 
 .upload-card.drag-over {
@@ -172,7 +206,7 @@ body {
   touch-action: pan-x pan-y;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--photo-shadow);
 }
 
 .create-gif-button {
@@ -222,7 +256,7 @@ body {
   margin-right: auto;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--photo-shadow);
   margin-bottom: 2rem;
 }
 
@@ -374,7 +408,7 @@ body {
   padding: 0.55rem 0.9rem;
   border: 2px solid transparent;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
   cursor: pointer;
   transition: all 0.2s ease;
@@ -388,7 +422,7 @@ body {
 
 .size-option:has(input:checked) {
   border-color: #3b82f6;
-  background: var(--white);
+  background: var(--surface-selected);
 }
 
 .size-option:has(input:focus-visible) {
@@ -424,9 +458,9 @@ body {
 }
 
 .secondary-button {
-  background: rgba(255, 255, 255, 0.8);
+  background: var(--surface);
   color: var(--text-dark);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--surface-border);
   border-radius: 12px;
   padding: 0.6rem 1.2rem;
   font-weight: 600;
@@ -435,7 +469,7 @@ body {
 }
 
 .secondary-button:hover:not(:disabled) {
-  background: var(--white);
+  background: var(--surface-selected);
 }
 
 .secondary-button:disabled {
@@ -478,8 +512,8 @@ body {
 }
 
 .editor-toolbar button {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
   border-radius: 12px;
   padding: 0.5rem 0.9rem;
   font-size: 1.1rem;
@@ -546,9 +580,31 @@ body {
   margin: 0;
   padding: 0.6rem 1rem;
   border-radius: 12px;
-  background: rgba(254, 226, 226, 0.9);
-  color: #991b1b;
+  background: var(--error-bg);
+  color: var(--error-text);
   font-weight: 600;
   font-size: 0.95rem;
   text-align: center;
+}
+
+.gif-title {
+  margin-bottom: 1.5rem;
+  color: var(--text-dark);
+  font-size: 1.6rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.upload-hint {
+  margin-top: 1.5rem;
+  color: var(--text-medium);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.upload-formats {
+  margin-top: 0.5rem;
+  color: var(--text-light);
+  font-size: 0.9rem;
+  font-weight: 400;
 }
