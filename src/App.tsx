@@ -12,6 +12,7 @@ import {
   type Size,
 } from "./gifSize";
 import { makeGif } from "./makeGif";
+import { useOnResize } from "./useOnResize";
 import { isUnedited, NO_EDITS, renderEdited, samePhoto, type Edits } from "./photoEdits";
 import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
 import PhotoEditor from "./components/PhotoEditor";
@@ -67,6 +68,26 @@ function App() {
   // These let a late result know it should be ignored.
   const userMovedRef = useRef(false);
   const photoIdRef = useRef(0);
+  // The photo's size on screen the last time it was measured.
+  const shownSizeRef = useRef<Size | null>(null);
+
+  // The sunglasses are placed in screen pixels. When the photo changes size on screen (the window
+  // is resized, a phone is turned), scale them with it so they stay on the same spot of the photo.
+  useOnResize(imageRef, showUploadedImage, (size) => {
+    const last = shownSizeRef.current;
+    shownSizeRef.current = size;
+    const image = imageRef.current;
+    const sunglasses = sunglassesRef.current;
+    if (!last || last.width === size.width || !placement || !image || !sunglasses) return;
+    const scale = size.width / last.width;
+    const photoBox = image.getBoundingClientRect();
+    const glassesBox = sunglasses.getBoundingClientRect();
+    setPlacement({
+      x: (glassesBox.left - photoBox.left) * scale,
+      y: (glassesBox.top - photoBox.top) * scale,
+      width: glassesBox.width * scale,
+    });
+  });
   // The size the GIF is made at: the pick, or the next smaller one if the photo is too small for it.
   const sizeId = photoSize && closestAvailable(photoSize, gifSizeId);
 
@@ -102,6 +123,7 @@ function App() {
     if (!image) return;
     const { width, height } = image;
     const photoId = photoIdRef.current;
+    shownSizeRef.current = { width, height };
     setBusy(null);
     const natural = { width: image.naturalWidth, height: image.naturalHeight };
     setPhotoSize(natural);
@@ -114,7 +136,8 @@ function App() {
         if (photoId !== photoIdRef.current) return;
         if (!eyes) return setFaceStatus("none");
         if (userMovedRef.current) return setFaceStatus("idle");
-        setPlacement(placeOnEyes(eyes, width, height));
+        // Measured now, in case the photo changed size on screen while the detector ran.
+        setPlacement(placeOnEyes(eyes, image.width, image.height));
         setFaceStatus("found");
       })
       .catch((error: unknown) => {

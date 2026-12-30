@@ -78,6 +78,11 @@ Read `README.md` first for what the app does and how to run it.
 - `busy` in `App.tsx` covers the editor opening and the time from Done until the edited photo has
   loaded. Anything that reads the photo (making a GIF, opening the editor, the size picker) must be
   disabled while it's set.
+- The sunglasses and the crop box are placed in screen pixels, and the photo's size on screen
+  follows the window. `useOnResize.ts` reports size changes, and `App.tsx` and `PhotoEditor.tsx`
+  rescale with it. It measures with ResizeObserver's `contentRect`, not `img.width`: a hidden image
+  (the photo while the editor is open) reports its natural width, which once moved the sunglasses
+  to 0×0. Tests use the fake in `src/test/resizeObserver.ts`; `resizeAll()` simulates a resize.
 - Static files live in `public/` and are referenced with `import.meta.env.BASE_URL`.
 
 ## Ground rules
@@ -98,5 +103,3 @@ Read `README.md` first for what the app does and how to run it.
   Slack's 128 KB emoji limit) and Original/Max can reach ~40 MB. It also writes the finished GIF
   and converts it to a data URL in one block on the main thread, which froze the page for ~4.8 s at
   1535×1920. An encoder that runs in a worker and writes only the changed pixels would fix both.
-- The sunglasses' position is in editor pixels, so resizing the window (or rotating a phone) after
-  placing them can shift them relative to the photo.

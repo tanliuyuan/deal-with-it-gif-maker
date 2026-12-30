@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import Moveable from "react-moveable";
+import { useOnResize } from "../useOnResize";
 import {
   clampToPhoto,
   flip,
@@ -36,6 +37,8 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
   const boxRef = useRef<HTMLDivElement>(null);
   const moveableRef = useRef<Moveable>(null);
   const rotated = rotatedSize(natural, edits.rotation);
+  // The crop box is placed in screen pixels, so it follows the photo's size on screen.
+  useOnResize(previewRef, preview !== null, setShown);
 
   // Redraw the preview whenever the photo is turned or flipped.
   useEffect(() => {
@@ -132,9 +135,6 @@ const PhotoEditor = ({ photo, edits: initialEdits, onApply, onCancel }: Props) =
               className="uploaded-photo"
               alt="Photo being edited"
               src={preview}
-              onLoad={(e) =>
-                setShown({ width: e.currentTarget.width, height: e.currentTarget.height })
-              }
             />
           )}
           {shown && <div ref={boxRef} className="crop-box" data-testid="crop-box" />}

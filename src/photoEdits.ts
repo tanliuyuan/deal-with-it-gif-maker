@@ -109,6 +109,12 @@ export const MAX_CANVAS_PIXELS = 16_000_000;
 /** Pixels for the editor's preview: plenty for a screen, and quick to redraw on every turn. */
 export const PREVIEW_PIXELS = 2_000_000;
 
+/**
+ * The longest side any canvas we make may have. Browsers refuse much longer sides (Chrome and
+ * Firefox stop at 32,767px) even when the pixel count is fine, as in a long panorama.
+ */
+export const MAX_CANVAS_SIDE = 16_384;
+
 function context(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error(`The browser can't draw a ${canvas.width}×${canvas.height} image`);
@@ -122,7 +128,11 @@ export function drawRotated(
   maxPixels = MAX_CANVAS_PIXELS,
 ): HTMLCanvasElement {
   const natural = { width: photo.naturalWidth, height: photo.naturalHeight };
-  const scale = Math.min(1, Math.sqrt(maxPixels / (natural.width * natural.height)));
+  const scale = Math.min(
+    1,
+    Math.sqrt(maxPixels / (natural.width * natural.height)),
+    MAX_CANVAS_SIDE / Math.max(natural.width, natural.height),
+  );
   const drawn = {
     width: Math.max(1, Math.floor(natural.width * scale)),
     height: Math.max(1, Math.floor(natural.height * scale)),
@@ -132,6 +142,9 @@ export function drawRotated(
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = context(canvas);
+  // JPEG and GIF have no transparency; white here keeps the preview and the result the same.
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, size.width, size.height);
   ctx.translate(size.width / 2, size.height / 2);
   if (edits.flipped) ctx.scale(-1, 1);
   ctx.rotate((edits.rotation * Math.PI) / 180);
@@ -162,8 +175,6 @@ export async function renderEdited(photo: HTMLImageElement, edits: Edits): Promi
   canvas.width = area.width;
   canvas.height = area.height;
   const ctx = context(canvas);
-  ctx.fillStyle = "white"; // the GIF has no transparency anyway, and JPEG needs a background
-  ctx.fillRect(0, 0, area.width, area.height);
   ctx.drawImage(rotated, area.x, area.y, area.width, area.height, 0, 0, area.width, area.height);
   return toObjectUrl(canvas, "image/jpeg");
 }
