@@ -10,7 +10,9 @@ Read `README.md` first for what the app does and how to run it.
 - Use Node 24 (`nvm use` reads `.nvmrc`). The tools need 22.22.2+, 24.15+ or 26+; `engines` in
   `package.json` says the same.
 - Tests are in `src/*.test.ts(x)` (Vitest + Testing Library + jsdom). jsdom has no canvas, layout or
-  WebAssembly, so the app tests mock `gifshot`, `react-moveable`, the canvas and `src/faceDetection.ts`.
+  WebAssembly, so the app tests mock `makeGif`, `react-moveable`, the canvas and `src/faceDetection.ts`.
+  The GIF encoder itself is tested for real in `src/encodeGif.test.ts`, which decodes the GIF with
+  `omggif` (a test-only dependency) and plays its frames the way a browser does.
   They check the flow, not the pixels. `src/placement.test.ts` checks the placement math for real.
 - Because of that, anything that touches GIF making, positioning or dragging needs a real browser:
   `npm run build && npm run preview`, then upload a photo, click **Deal With It!**, and check the GIF
@@ -32,8 +34,18 @@ Read `README.md` first for what the app does and how to run it.
     the only host is the app's own.
 - `App.tsx` holds all state. `handleGifCreation` reads the on-screen positions of the photo and the
   sunglasses with `getBoundingClientRect` and hands them to `makeGif.ts`, which scales them from the
-  editor's size to the GIF size, draws 20 sliding frames plus 10 held frames from the full-resolution
-  photo, and encodes them with `gifshot`.
+  editor's size to the GIF size. It reads the pixels of the photo (at GIF size) and the sunglasses
+  (at their own small size) once, and hands them to `gifWorker.ts`, which runs `encodeGif.ts` in a
+  Web Worker so the page never freezes. The encoder scales the sunglasses up itself, nearest
+  neighbor, so they stay crisp and no canvas is ever as big as the sunglasses in a large GIF.
+- `encodeGif.ts` uses `gifenc`. Only the sunglasses move, so it writes the first frame in full, then
+  each later frame holds only the pixels that changed, with the rest transparent and disposal
+  "keep" (gifenc defaults transparent frames to "clear", which would erase the photo). Frames always
+  start at the top-left in gifenc, so each frame only reaches down to the last changed row. Frames
+  that look the same (the 10 held at the end) are merged into one longer frame. One palette covers
+  the whole GIF: the sunglasses' own exact colors, the photo reduced to the rest, then one
+  "transparent" slot added after all color matching, so nothing can match it by accident (that
+  bug made black sunglasses invisible).
 - The editor size and the GIF size are independent. The editor shows the photo up to 480px wide
   (`.uploaded-photo` in `App.css`); the GIF size comes from `gifSize.ts` (Emoji, Small, Medium, Large,
   Original by longest side, never upscaled). Anything measured in the editor must be scaled by
@@ -51,8 +63,8 @@ Read `README.md` first for what the app does and how to run it.
   are distances from the container's right and bottom edges (so `0`, not the width and height), and
   bounds need `snappable`. Handles render where `<Moveable>` is in the tree, so keep it outside any
   `overflow: hidden` element or the handles on the edges get clipped and can't be grabbed.
-- The sunglasses are drawn with `imageSmoothingEnabled = false` so the pixel art stays crisp when
-  scaled up. Keep smoothing on for the photo.
+- The sunglasses are scaled up nearest-neighbor in `encodeGif.ts` so the pixel art stays crisp.
+  Keep smoothing on for the photo (the canvas default).
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
@@ -67,13 +79,12 @@ Read `README.md` first for what the app does and how to run it.
 - `Sunglasses.tsx` uses `react-moveable` for dragging and scaling. Scaling works through the CSS
   `transform` (`e.drag.transform`), not by changing width/height, which is why GIF making reads the
   bounding box instead of the element's `width`.
-- `gifshot` has no types; `src/gifshot.d.ts` declares only the parts the app uses. Extend it there.
-  Gotchas: `interval` is the seconds per frame; `frameDuration` is how many times each frame is
-  repeated, despite its name. It accepts canvases as frames, so don't encode frames to PNG first.
+- `gifenc` has no types; `src/gifenc.d.ts` declares only the parts the app uses. Extend it there.
 - Canvas size limits: iOS Safari refuses canvases over 16,777,216 pixels, and `getContext("2d")` or
   `toBlob` then return null. Editing canvases are capped at `MAX_CANVAS_PIXELS` (photos above that
-  are scaled down when edited), the editor preview at `PREVIEW_PIXELS`, and GIFs at `MAX_GIF_SIDE`
-  (1920px, so "Original" becomes "Max" for bigger photos). Keep new canvases under these caps, and
+  are scaled down when edited), the editor preview at `PREVIEW_PIXELS`, and GIFs at `MAX_GIF_PIXELS`
+  (16 MP, so a 12 MP phone photo stays whole and "Original" becomes "Max" only for bigger photos).
+  Every canvas side is also capped at `MAX_CANVAS_SIDE` (16,384px) for long panoramas. Keep new canvases under these caps, and
   show failures with `setError`, not only in the console.
 - `busy` in `App.tsx` covers the editor opening and the time from Done until the edited photo has
   loaded. Anything that reads the photo (making a GIF, opening the editor, the size picker) must be
@@ -98,8 +109,5 @@ Read `README.md` first for what the app does and how to run it.
   drawing has no rotation).
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
-- GIFs are large and the biggest ones pause the page. `gifshot` stores every frame in full even
-  though only the sunglasses move, so a 128px Emoji GIF of a detailed photo is around 400 KB (over
-  Slack's 128 KB emoji limit) and Original/Max can reach ~40 MB. It also writes the finished GIF
-  and converts it to a data URL in one block on the main thread, which froze the page for ~4.8 s at
-  1535×1920. An encoder that runs in a worker and writes only the changed pixels would fix both.
+- The GIF uses one 255-color palette for the whole animation, with no dithering, so smooth
+  gradients (skies, skin) can show some banding, especially at large sizes.

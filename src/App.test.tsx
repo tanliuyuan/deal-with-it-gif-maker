@@ -1,15 +1,19 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import gifshot from "gifshot";
 import App from "./App";
 import { findEyes } from "./faceDetection";
+import { makeGif } from "./makeGif";
 import { renderEdited } from "./photoEdits";
 import { placeOnEyes } from "./placement";
 import { resizeAll } from "./test/resizeObserver";
 
 // jsdom has no canvas or layout engine, and react-moveable needs both.
 vi.mock("react-moveable", () => ({ default: () => null }));
-vi.mock("gifshot", () => ({ default: { createGIF: vi.fn() } }));
+// The real GIF is made in a Web Worker, which jsdom doesn't have; encodeGif.test.ts tests the encoder.
+vi.mock("./makeGif", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./makeGif")>()),
+  makeGif: vi.fn(),
+}));
 // The real detector needs WebAssembly and a canvas; check it in a real browser (see AGENTS.md).
 vi.mock("./faceDetection", () => ({ findEyes: vi.fn() }));
 // Drawing the edited photo needs a real canvas; the edit math itself is tested in photoEdits.test.ts.
@@ -19,14 +23,16 @@ vi.mock("./photoEdits", async (importOriginal) => ({
   renderEdited: vi.fn(),
 }));
 
-const createGIF = vi.mocked(gifshot.createGIF);
+const mockMakeGif = vi.mocked(makeGif);
+/** The GIF size makeGif was asked for. */
+const outputSize = (call = 0) => mockMakeGif.mock.calls[call][4];
 const mockFindEyes = vi.mocked(findEyes);
 const mockRenderEdited = vi.mocked(renderEdited);
 const EYES = { left: { x: 0.3, y: 0.4 }, right: { x: 0.7, y: 0.4 } };
 const photo = () => new File(["fake"], "face.png", { type: "image/png" });
 
 beforeEach(() => {
-  createGIF.mockReset();
+  mockMakeGif.mockReset().mockResolvedValue({ url: "blob:gif", bytes: 1024 });
   mockFindEyes.mockReset().mockResolvedValue(null);
   mockRenderEdited.mockReset().mockResolvedValue("blob:edited");
   // jsdom can't decode images or make object URLs.
@@ -149,7 +155,6 @@ test("ignores a face found for a photo that's been replaced", async () => {
   let finishFirst: (eyes: typeof EYES) => void = () => {};
   mockFindEyes.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
   const user = await uploadPhoto();
-  createGIF.mockImplementation((_options, done) => done({ error: false, image: "data:," }));
   await makeTheGif(user);
   await user.click(screen.getByRole("button", { name: /create another/i }));
   await user.upload(screen.getByLabelText(/choose your photo/i), photo());
@@ -164,29 +169,18 @@ test("ignores a face found for a photo that's been replaced", async () => {
 
 test("makes a GIF with the sunglasses sliding down and shows it", async () => {
   const user = await uploadPhoto();
-  createGIF.mockImplementation((_options, done) =>
-    done({ error: false, image: "data:image/gif;base64,R0lGOD" }),
-  );
 
   await makeTheGif(user);
 
-  const options = createGIF.mock.calls[0][0];
-  // 20 sliding frames plus 10 held at the end, at the default Medium size.
-  expect(options.images).toHaveLength(30);
-  expect([options.gifWidth, options.gifHeight]).toEqual([480, 384]);
-  expect(screen.getByAltText("deal-with-it")).toHaveAttribute(
-    "src",
-    "data:image/gif;base64,R0lGOD",
-  );
+  expect(outputSize()).toEqual({ width: 480, height: 384 }); // the default Medium size
+  expect(screen.getByAltText("deal-with-it")).toHaveAttribute("src", "blob:gif");
   expect(screen.getByRole("button", { name: /download gif/i })).toBeInTheDocument();
 });
 
 test("a failed GIF keeps the editor open", async () => {
   const user = await uploadPhoto();
   vi.spyOn(console, "error").mockImplementation(() => {});
-  createGIF.mockImplementation((_options, done) =>
-    done({ error: true, errorMsg: "boom", image: "" }),
-  );
+  mockMakeGif.mockRejectedValue(new Error("boom"));
 
   await makeTheGif(user);
 
@@ -197,7 +191,6 @@ test("a failed GIF keeps the editor open", async () => {
 
 test("Create Another goes back to the upload screen", async () => {
   const user = await uploadPhoto();
-  createGIF.mockImplementation((_options, done) => done({ error: false, image: "data:," }));
   await makeTheGif(user);
 
   await user.click(screen.getByRole("button", { name: /create another/i }));
@@ -214,16 +207,11 @@ test("offers GIF sizes, with the photo's own size as Original", async () => {
 
 test("makes the GIF at the size picked", async () => {
   const user = await uploadPhoto();
-  createGIF.mockImplementation((_options, done) =>
-    done({ error: false, image: "data:image/gif;base64,AAAA" }),
-  );
 
   await user.click(screen.getByRole("radio", { name: /emoji/i }));
   await makeTheGif(user);
 
-  expect([createGIF.mock.calls[0][0].gifWidth, createGIF.mock.calls[0][0].gifHeight]).toEqual([
-    128, 102,
-  ]);
+  expect(outputSize()).toEqual({ width: 128, height: 102 });
   expect(screen.getByText(/128×102 · 1 KB/)).toBeInTheDocument();
 });
 
@@ -278,9 +266,9 @@ test("a photo the browser can't open goes back to picking one, and says why", as
 
 // GIF frames are drawn with pauses in between, so wait until the GIF is actually made.
 async function makeTheGif(user: ReturnType<typeof userEvent.setup>) {
-  const calls = createGIF.mock.calls.length;
+  const calls = mockMakeGif.mock.calls.length;
   await user.click(screen.getByRole("button", { name: /deal with it/i }));
-  await waitFor(() => expect(createGIF.mock.calls.length).toBeGreaterThan(calls));
+  await waitFor(() => expect(mockMakeGif.mock.calls.length).toBeGreaterThan(calls));
 }
 
 async function openEditor(user: ReturnType<typeof userEvent.setup>) {

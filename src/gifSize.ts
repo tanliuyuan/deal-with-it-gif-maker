@@ -1,3 +1,5 @@
+import { MAX_CANVAS_SIDE } from "./photoEdits";
+
 export type Size = { width: number; height: number };
 
 export type GifSizeId = "emoji" | "small" | "medium" | "large" | "original";
@@ -14,23 +16,36 @@ export const GIF_SIZES: { id: GifSizeId; label: string; longestSide: number | nu
 export const DEFAULT_GIF_SIZE: GifSizeId = "medium";
 
 /**
- * The biggest GIF we make (Full HD), even for "Original". Bigger GIFs take a long time, use hundreds
- * of MB of memory while encoding, and can exceed what browsers let a canvas be.
+ * The most pixels a GIF can have, even for "Original". iOS Safari refuses canvases over 16,777,216
+ * pixels, so a bigger photo (like a 48 MP phone photo) is scaled down to this. 12 MP phone photos fit.
  */
-export const MAX_GIF_SIDE = 1920;
+export const MAX_GIF_PIXELS = 16_000_000;
 
-/** "Original", or "Max" when the photo is bigger than the biggest GIF we make. */
-export const originalLabel = (photo: Size) =>
-  Math.max(photo.width, photo.height) > MAX_GIF_SIDE ? "Max" : "Original";
+const tooBig = (photo: Size) =>
+  photo.width * photo.height > MAX_GIF_PIXELS ||
+  Math.max(photo.width, photo.height) > MAX_CANVAS_SIDE;
+
+/** "Original", or "Max" when the photo has more pixels, or a longer side, than a GIF can. */
+export const originalLabel = (photo: Size) => (tooBig(photo) ? "Max" : "Original");
 
 /** The GIF's size for a photo: scaled down so the longer edge fits, never scaled up. */
 export function gifSize(photo: Size, id: GifSizeId): Size {
   const { longestSide } = GIF_SIZES.find((s) => s.id === id)!;
-  // "Original" is the photo's own size, up to MAX_GIF_SIDE.
-  const scale = Math.min(1, (longestSide ?? MAX_GIF_SIDE) / Math.max(photo.width, photo.height));
+  const scale =
+    longestSide === null
+      ? // "Original" is the photo's own size, unless that's over MAX_GIF_PIXELS or a side is over
+        // MAX_CANVAS_SIDE (a long panorama).
+        Math.min(
+          1,
+          Math.sqrt(MAX_GIF_PIXELS / (photo.width * photo.height)),
+          MAX_CANVAS_SIDE / Math.max(photo.width, photo.height),
+        )
+      : Math.min(1, longestSide / Math.max(photo.width, photo.height));
+  // Round down when capping "Original", so the result never goes over a cap.
+  const round = longestSide === null ? Math.floor : Math.round;
   return {
-    width: Math.max(1, Math.round(photo.width * scale)),
-    height: Math.max(1, Math.round(photo.height * scale)),
+    width: Math.max(1, round(photo.width * scale)),
+    height: Math.max(1, round(photo.height * scale)),
   };
 }
 

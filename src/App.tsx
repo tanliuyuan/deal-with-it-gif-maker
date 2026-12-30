@@ -11,7 +11,7 @@ import {
   type GifSizeId,
   type Size,
 } from "./gifSize";
-import { makeGif } from "./makeGif";
+import { makeGif, type Gif as GifFile } from "./makeGif";
 import { useOnResize } from "./useOnResize";
 import { isUnedited, NO_EDITS, renderEdited, samePhoto, type Edits } from "./photoEdits";
 import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
@@ -29,10 +29,6 @@ const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
   none: "Couldn't find a face. Drag the sunglasses into place.",
   failed: "Couldn't look for a face. Drag the sunglasses into place.",
 };
-
-// The GIF is a base64 data URL; every 4 characters hold 3 bytes.
-const gifBytes = (dataUrl: string) =>
-  Math.round(((dataUrl.length - dataUrl.indexOf(",") - 1) * 3) / 4);
 
 const formatBytes = (bytes: number) =>
   bytes < 1024 * 1024
@@ -57,7 +53,8 @@ function App() {
   // is kept, so it comes back for the next, bigger photo.
   const [gifSizeId, setGifSizeId] = useState<GifSizeId>(DEFAULT_GIF_SIZE);
   const [gifSize, setGifSize] = useState<Size | null>(null);
-  const [gifSrc, setGifSrc] = useState<string | null>(null);
+  const [gif, setGif] = useState<GifFile | null>(null);
+  const gifSrc = gif?.url ?? null;
   const [showUploadedImage, setShowUploadedImage] = useState(false);
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
   const [showGif, setShowGif] = useState(false);
@@ -238,8 +235,8 @@ function App() {
       imageRect.width,
       output,
     )
-      .then((gif) => {
-        setGifSrc(gif);
+      .then((made) => {
+        setGif(made);
         setGifSize(output);
         setShowUploadedImage(false);
         setShowCreateGifButton(false);
@@ -263,8 +260,9 @@ function App() {
   };
 
   const resetApp = () => {
+    if (gif) URL.revokeObjectURL(gif.url);
     setimageSrc(null);
-    setGifSrc(null);
+    setGif(null);
     setGifSize(null);
     setPhotoSize(null);
     setOriginalSrc(null);
@@ -362,9 +360,9 @@ function App() {
         {showGif && (
           <div className="gif-result-card">
             <Gif src={gifSrc ?? undefined} />
-            {gifSrc && gifSize && (
+            {gif && gifSize && (
               <p className="gif-details">
-                {gifSize.width}×{gifSize.height} · {formatBytes(gifBytes(gifSrc))}
+                {gifSize.width}×{gifSize.height} · {formatBytes(gif.bytes)}
               </p>
             )}
             <div

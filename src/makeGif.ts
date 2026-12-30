@@ -1,14 +1,18 @@
-import gifshot from "gifshot";
+import type { GifJob, Pixels } from "./encodeGif";
 import type { Size } from "./gifSize";
+import type { GifWorkerReply } from "./gifWorker";
 
 /** Where the sunglasses are, in pixels on the photo as shown in the editor. */
 export type Box = { x: number; y: number; width: number; height: number };
 
+/** A finished GIF: an object URL to show and download it, and its size in bytes. */
+export type Gif = { url: string; bytes: number };
+
 /** Frames of the sunglasses sliding down, then frames held still at the end. */
 export const SLIDE_FRAMES = 20;
 export const HOLD_FRAMES = 10;
-/** Seconds per frame. */
-const FRAME_SECONDS = 0.1;
+/** Milliseconds per frame. Held frames are merged into one long frame by the encoder. */
+export const FRAME_MS = 100;
 
 /** The sunglasses' top edge in each frame: from just above the photo down to where they were placed. */
 export function slideTops(endTop: number, height: number): number[] {
@@ -20,14 +24,41 @@ export function slideTops(endTop: number, height: number): number[] {
   return [...slide, ...Array<number>(HOLD_FRAMES).fill(endTop)];
 }
 
-/** Lets the browser paint and handle input between chunks of work. */
-const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-function context(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d");
+/** Draws an image at a given size and reads back its pixels. */
+function pixels(image: CanvasImageSource, size: Size, background?: string): Pixels {
+  const canvas = document.createElement("canvas");
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   // Browsers return null when a canvas is bigger than they allow (iOS Safari: ~16.7M pixels).
-  if (!ctx) throw new Error(`The browser can't draw a ${canvas.width}×${canvas.height} image`);
-  return ctx;
+  if (!ctx) throw new Error(`The browser can't draw a ${size.width}×${size.height} image`);
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, size.width, size.height);
+  }
+  ctx.drawImage(image, 0, 0, size.width, size.height);
+  return {
+    width: size.width,
+    height: size.height,
+    data: ctx.getImageData(0, 0, size.width, size.height).data,
+  };
+}
+
+/** Runs the encoder in a worker, so the page stays responsive. */
+function encodeInWorker(job: GifJob): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./gifWorker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<GifWorkerReply>) => {
+      worker.terminate();
+      if (data.ok) resolve(data.bytes);
+      else reject(new Error(data.message));
+    };
+    worker.onerror = (event) => {
+      worker.terminate();
+      reject(new Error(event.message || "The GIF encoder failed"));
+    };
+    worker.postMessage(job, [job.background.data.buffer, job.sunglasses.data.buffer]);
+  });
 }
 
 /**
@@ -40,52 +71,29 @@ export async function makeGif(
   sunglassesBox: Box,
   shownWidth: number,
   output: Size,
-): Promise<string> {
+): Promise<Gif> {
   const scale = output.width / shownWidth;
-  const box = {
-    x: sunglassesBox.x * scale,
-    width: sunglassesBox.width * scale,
-    height: sunglassesBox.height * scale,
+  const glassesSize = {
+    width: Math.max(1, Math.round(sunglassesBox.width * scale)),
+    height: Math.max(1, Math.round(sunglassesBox.height * scale)),
   };
-
-  // Scale the photo once; every frame starts from this copy.
-  const background = document.createElement("canvas");
-  background.width = output.width;
-  background.height = output.height;
-  const bg = context(background);
-  bg.fillStyle = "white"; // GIFs have no partial transparency
-  bg.fillRect(0, 0, output.width, output.height);
-  bg.drawImage(photo, 0, 0, output.width, output.height);
-
-  // gifshot takes canvases directly, so frames are never encoded to PNG and back.
-  const frames: HTMLCanvasElement[] = [];
-  for (const top of slideTops(sunglassesBox.y * scale, box.height)) {
-    await nextTask();
-    const frame = document.createElement("canvas");
-    frame.width = output.width;
-    frame.height = output.height;
-    const ctx = context(frame);
-    ctx.drawImage(background, 0, 0);
-    ctx.imageSmoothingEnabled = false; // keep the pixel-art sunglasses crisp at any size
-    ctx.drawImage(sunglasses, box.x, top, box.width, box.height);
-    frames.push(frame);
-  }
-
-  return new Promise((resolve, reject) => {
-    gifshot.createGIF(
-      {
-        images: frames,
-        gifWidth: output.width,
-        gifHeight: output.height,
-        numWorkers: 5,
-        // Each frame shows for `interval` seconds. (`frameDuration` is how many times gifshot
-        // repeats each frame, despite the name.)
-        interval: FRAME_SECONDS,
-        frameDuration: 1,
-        sampleInterval: 10,
-      },
-      (result) =>
-        result.error ? reject(new Error(result.errorMsg ?? "GIF failed")) : resolve(result.image),
-    );
-  });
+  const job: GifJob = {
+    // GIFs have no partial transparency, so transparent parts of a photo become white.
+    background: pixels(photo, output, "white"),
+    // At their own small size; the encoder scales them up, so no canvas is ever as big as they are
+    // in a large GIF.
+    sunglasses: pixels(sunglasses, {
+      width: sunglasses.naturalWidth,
+      height: sunglasses.naturalHeight,
+    }),
+    glassesSize,
+    x: sunglassesBox.x * scale,
+    tops: slideTops(sunglassesBox.y * scale, glassesSize.height),
+    frameMs: FRAME_MS,
+  };
+  const bytes = await encodeInWorker(job);
+  return {
+    url: URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/gif" })),
+    bytes: bytes.byteLength,
+  };
 }

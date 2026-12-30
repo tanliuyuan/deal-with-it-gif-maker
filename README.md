@@ -19,18 +19,18 @@ Your photo never leaves your browser. See [Your photo stays on your device](#you
    them.
 4. **Pick a GIF size.** The editor always shows your photo big; the size only applies to the GIF:
 
-   | Size     | Longest side | Good for                                                                           |
-   | -------- | ------------ | ---------------------------------------------------------------------------------- |
-   | Emoji    | 128px        | Custom emoji and reactions                                                         |
-   | Small    | 256px        | Chat messages                                                                      |
-   | Medium   | 480px        | Most uses (the default)                                                            |
-   | Large    | 800px        | Bigger screens                                                                     |
-   | Original | Your photo's | Full quality, up to 1920px (called **Max** for bigger photos); slow and very large |
+   | Size     | Longest side | Good for                                                                    |
+   | -------- | ------------ | --------------------------------------------------------------------------- |
+   | Emoji    | 128px        | Custom emoji and reactions                                                  |
+   | Small    | 256px        | Chat messages                                                               |
+   | Medium   | 480px        | Most uses (the default)                                                     |
+   | Large    | 800px        | Bigger screens                                                              |
+   | Original | Your photo's | Full quality (photos over 16 megapixels are scaled down and called **Max**) |
 
    Sizes bigger than your photo are greyed out, since the app never scales a photo up.
 
-5. **Click Deal With It!** Most sizes take a second or two; Original can take 15 seconds or more, and the page may pause
-   near the end.
+5. **Click Deal With It!** It takes well under a second for most sizes, and a second or two for
+   the biggest.
 6. **Download it** with **Download GIF**, or click **Create Another** to start over.
 
 Tips:
@@ -115,19 +115,23 @@ The app is a single page made with React, TypeScript and Vite.
    that to the GIF size you picked. It draws 20 frames on a `<canvas>` of the sunglasses sliding down
    from above the photo, using the full-resolution photo, then 10 more of the final position so the GIF
    pauses at the end. Each frame lasts 0.1 seconds.
-6. [`gifshot`](https://github.com/yahoo/gifshot) encodes the frames into a GIF using web workers.
+6. [`gifenc`](https://github.com/mattdesl/gifenc) encodes the GIF in a background worker, so the page
+   stays responsive. Only the sunglasses move, so after the first frame each frame stores just the
+   pixels that changed. That keeps GIFs small: on a typical photo, an Emoji GIF is about 12 KB and a
+   Medium one about 100 KB.
 
 | Path                           | What's there                                                      |
 | ------------------------------ | ----------------------------------------------------------------- |
 | `src/App.tsx`                  | All state                                                         |
-| `src/makeGif.ts`               | Draws the frames and makes the GIF                                |
 | `src/gifSize.ts`               | The GIF size choices                                              |
 | `src/photoEdits.ts`            | Rotate, flip and crop                                             |
 | `src/components/`              | Upload box, photo, sunglasses, button and result                  |
 | `src/faceDetection.ts`         | Finds the eyes with MediaPipe                                     |
 | `src/placement.ts`             | Turns eye positions into the sunglasses' size and position        |
 | `src/*.test.ts(x)`             | Tests                                                             |
-| `src/gifshot.d.ts`             | Types for `gifshot`, which ships none                             |
+| `src/makeGif.ts`               | Prepares the frames and runs the encoder in a worker              |
+| `src/encodeGif.ts`             | The GIF encoder (only stores what changes between frames)         |
+| `src/gifenc.d.ts`              | Types for `gifenc`, which ships none                              |
 | `public/images/sunglasses.png` | The sunglasses                                                    |
 | `netlify.toml`                 | Build settings for Netlify                                        |
 | `AGENTS.md`                    | Notes for AI coding agents (Claude Code reads it via `CLAUDE.md`) |
