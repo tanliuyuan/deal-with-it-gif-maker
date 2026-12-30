@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import gifshot from "gifshot";
 import App from "./App";
 import { findEyes } from "./faceDetection";
+import { renderEdited } from "./photoEdits";
 import { placeOnEyes } from "./placement";
 
 // jsdom has no canvas or layout engine, and react-moveable needs both.
@@ -10,15 +11,33 @@ vi.mock("react-moveable", () => ({ default: () => null }));
 vi.mock("gifshot", () => ({ default: { createGIF: vi.fn() } }));
 // The real detector needs WebAssembly and a canvas; check it in a real browser (see AGENTS.md).
 vi.mock("./faceDetection", () => ({ findEyes: vi.fn() }));
+// Drawing the edited photo needs a real canvas; the edit math itself is tested in photoEdits.test.ts.
+vi.mock("./photoEdits", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./photoEdits")>()),
+  drawRotated: () => ({ toBlob: (done: (b: Blob) => void) => done(new Blob()) }),
+  renderEdited: vi.fn(),
+}));
 
 const createGIF = vi.mocked(gifshot.createGIF);
 const mockFindEyes = vi.mocked(findEyes);
+const mockRenderEdited = vi.mocked(renderEdited);
 const EYES = { left: { x: 0.3, y: 0.4 }, right: { x: 0.7, y: 0.4 } };
 const photo = () => new File(["fake"], "face.png", { type: "image/png" });
 
 beforeEach(() => {
   createGIF.mockReset();
   mockFindEyes.mockReset().mockResolvedValue(null);
+  mockRenderEdited.mockReset().mockResolvedValue("blob:edited");
+  // jsdom can't decode images or make object URLs.
+  HTMLImageElement.prototype.decode = () => Promise.resolve();
+  URL.createObjectURL = () => "blob:preview";
+  URL.revokeObjectURL = () => {};
+  // jsdom doesn't decode images, so give every photo a real-looking size.
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(1000);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(800);
+  // …and the size it's shown at in the editor.
+  vi.spyOn(HTMLImageElement.prototype, "width", "get").mockReturnValue(480);
+  vi.spyOn(HTMLImageElement.prototype, "height", "get").mockReturnValue(384);
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     fillRect: vi.fn(),
     drawImage: vi.fn(),
@@ -120,8 +139,9 @@ test("makes a GIF with the sunglasses sliding down and shows it", async () => {
   await user.click(screen.getByRole("button", { name: /deal with it/i }));
 
   const options = createGIF.mock.calls[0][0];
-  // Sliding frames plus the 10 frames held at the end.
-  expect(options.images.length).toBeGreaterThan(10);
+  // 20 sliding frames plus 10 held at the end, at the default Medium size.
+  expect(options.images).toHaveLength(30);
+  expect([options.gifWidth, options.gifHeight]).toEqual([480, 384]);
   expect(screen.getByAltText("deal-with-it")).toHaveAttribute(
     "src",
     "data:image/gif;base64,R0lGOD",
@@ -150,4 +170,96 @@ test("Create Another goes back to the upload screen", async () => {
   await user.click(screen.getByRole("button", { name: /create another/i }));
 
   expect(screen.getByLabelText(/choose your photo/i)).toBeInTheDocument();
+});
+
+test("offers GIF sizes, with the photo's own size as Original", async () => {
+  await uploadPhoto();
+  expect(screen.getByRole("radio", { name: /medium/i })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Emoji, 128×102" })).toBeEnabled();
+  expect(screen.getByRole("radio", { name: "Original, 1000×800" })).toBeEnabled();
+});
+
+test("makes the GIF at the size picked", async () => {
+  const user = await uploadPhoto();
+  createGIF.mockImplementation((_options, done) =>
+    done({ error: false, image: "data:image/gif;base64,AAAA" }),
+  );
+
+  await user.click(screen.getByRole("radio", { name: /emoji/i }));
+  await user.click(screen.getByRole("button", { name: /deal with it/i }));
+
+  expect([createGIF.mock.calls[0][0].gifWidth, createGIF.mock.calls[0][0].gifHeight]).toEqual([
+    128, 102,
+  ]);
+  expect(screen.getByText(/128×102 · 1 KB/)).toBeInTheDocument();
+});
+
+test("sizes bigger than the photo can't be picked", async () => {
+  vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(400);
+  vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(300);
+  await uploadPhoto();
+
+  expect(screen.getByRole("radio", { name: /large/i })).toBeDisabled();
+  expect(screen.getByRole("radio", { name: /medium/i })).toBeDisabled();
+  // Medium was the default, so the pick falls back to the next size that fits.
+  expect(screen.getByRole("radio", { name: /small/i })).toBeChecked();
+});
+
+async function openEditor(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /rotate, flip or crop/i }));
+  fireEvent.load(await screen.findByAltText("Photo being edited"));
+}
+
+test("rotating the photo shows the edited photo and looks for the face again", async () => {
+  const user = await uploadPhoto();
+  await openEditor(user);
+  expect(screen.queryByRole("button", { name: /deal with it/i })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Rotate right" }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(mockRenderEdited.mock.calls[0][1]).toMatchObject({ rotation: 90, flipped: false });
+  const photo = await waitFor(() => {
+    const img = screen.getByAltText("UploadedImage");
+    expect(img).toHaveAttribute("src", "blob:edited");
+    return img;
+  });
+  fireEvent.load(photo);
+  await waitFor(() => expect(mockFindEyes).toHaveBeenCalledTimes(2));
+  expect(screen.getByRole("button", { name: /deal with it/i })).toBeInTheDocument();
+});
+
+test("Cancel leaves the photo and the sunglasses as they were", async () => {
+  mockFindEyes.mockResolvedValue(EYES);
+  const user = await uploadPhoto();
+  await screen.findByText(/found a face/i);
+  const before = screen.getByAltText("Sunglasses").style.transform;
+  await openEditor(user);
+
+  await user.click(screen.getByRole("button", { name: "Flip" }));
+  await user.click(screen.getByRole("button", { name: /cancel/i }));
+
+  expect(mockRenderEdited).not.toHaveBeenCalled();
+  expect(screen.getByAltText("UploadedImage").getAttribute("src")).toMatch(/^data:/);
+  expect(screen.getByAltText("Sunglasses").style.transform).toBe(before);
+  expect(mockFindEyes).toHaveBeenCalledTimes(1);
+});
+
+test("a square crop is the biggest centered square", async () => {
+  const user = await uploadPhoto(); // 1000×800
+  await openEditor(user);
+
+  await user.click(screen.getByRole("radio", { name: /square/i }));
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(mockRenderEdited.mock.calls[0][1].crop).toEqual({ x: 0.1, y: 0, width: 0.8, height: 1 });
+});
+
+test("Done without changes keeps the original photo", async () => {
+  const user = await uploadPhoto();
+  await openEditor(user);
+  await user.click(screen.getByRole("button", { name: /done/i }));
+
+  expect(mockRenderEdited).not.toHaveBeenCalled();
+  expect(screen.getByAltText("UploadedImage").getAttribute("src")).toMatch(/^data:/);
 });

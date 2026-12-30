@@ -215,6 +215,9 @@ body {
 }
 
 .gif-result {
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
@@ -320,10 +323,219 @@ body {
 }
 
 .face-status {
-  margin: 1rem 0 0;
+  margin: 1rem auto 0;
   max-width: 16rem;
   color: var(--text-medium);
   font-size: 0.9rem;
   font-weight: 500;
   text-align: center;
+}
+
+/* The editor shows the photo big enough to place the sunglasses comfortably. The GIF's own size is
+   picked separately (SizePicker), so this only affects the editor. */
+.uploaded-photo {
+  display: block;
+  max-width: min(480px, calc(100vw - 6rem));
+  max-height: 60vh;
+  width: auto;
+  height: auto;
+}
+
+.size-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+}
+
+.size-picker legend {
+  float: none;
+  width: auto;
+  margin: 0 auto 0.6rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-medium);
+}
+
+.size-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.size-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 5.5rem;
+  padding: 0.55rem 0.9rem;
+  border: 2px solid transparent;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: var(--card-shadow);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.size-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.size-option:has(input:checked) {
+  border-color: #3b82f6;
+  background: var(--white);
+}
+
+.size-option:has(input:focus-visible) {
+  outline: 3px solid rgba(59, 130, 246, 0.5);
+  outline-offset: 2px;
+}
+
+.size-option.unavailable {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.size-name {
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.size-dims {
+  font-size: 0.8rem;
+  color: var(--text-light);
+}
+
+.gif-details {
+  margin: -1rem 0 1.5rem;
+  color: var(--text-medium);
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.secondary-button {
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-dark);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  padding: 0.6rem 1.2rem;
+  font-weight: 600;
+  box-shadow: var(--card-shadow);
+  transition: all 0.2s ease;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--white);
+}
+
+.secondary-button:disabled {
+  opacity: 0.5;
+}
+
+.edit-photo-button {
+  display: block;
+  margin: 1rem auto 0;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  color: var(--text-medium);
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 0.6rem;
+}
+
+/* Rotate / flip / crop */
+.photo-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.25rem;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--card-shadow);
+  padding: 1.5rem 2rem 2rem;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.editor-toolbar button {
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  padding: 0.5rem 0.9rem;
+  font-size: 1.1rem;
+  color: var(--text-dark);
+  box-shadow: var(--card-shadow);
+}
+
+.editor-toolbar button span {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.crop-area {
+  position: relative;
+  width: fit-content;
+}
+
+.crop-clip {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+/* Darkens everything outside the crop. */
+.crop-box {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+  outline: 2px solid white;
+  cursor: move;
+}
+
+.crop-shape {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.crop-shape legend {
+  float: left;
+  width: auto;
+  margin: 0 0.5rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-medium);
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.editor-actions .create-gif-button {
+  padding: 0.8rem 2rem;
+  font-size: 1.1rem;
 }

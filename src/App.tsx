@@ -2,10 +2,20 @@ import "bootstrap/dist/css/bootstrap.min.css";
 import "./App.css";
 import CreateGifButton from "./components/CreateGifButton";
 import Gif from "./components/Gif";
-import gifshot from "gifshot";
 import ImageUpload from "./components/ImageUpload";
 import { useRef, useState } from "react";
+import {
+  closestAvailable,
+  DEFAULT_GIF_SIZE,
+  gifSize as sizeFor,
+  type GifSizeId,
+  type Size,
+} from "./gifSize";
+import { makeGif } from "./makeGif";
+import { isUnedited, NO_EDITS, renderEdited, type Edits } from "./photoEdits";
 import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
+import PhotoEditor from "./components/PhotoEditor";
+import SizePicker from "./components/SizePicker";
 import Sunglasses from "./components/Sunglasses";
 import UploadedImage from "./components/UploadedImage";
 
@@ -19,11 +29,27 @@ const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
   failed: "Couldn't look for a face. Drag the sunglasses into place.",
 };
 
+// The GIF is a base64 data URL; every 4 characters hold 3 bytes.
+const gifBytes = (dataUrl: string) =>
+  Math.round(((dataUrl.length - dataUrl.indexOf(",") - 1) * 3) / 4);
+
+const formatBytes = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
 function App() {
   const imageRef = useRef<HTMLImageElement>(null);
   const sunglassesRef = useRef<HTMLImageElement>(null);
   const [imageSrc, setimageSrc] = useState<string | null>(null);
-  const [imageWidth, setImageWidth] = useState(0);
+  const [photoSize, setPhotoSize] = useState<Size | null>(null);
+  // The photo as picked, the edits applied to it, and the original loaded for the editor to draw.
+  const [originalSrc, setOriginalSrc] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Edits>(NO_EDITS);
+  const [editing, setEditing] = useState<HTMLImageElement | null>(null);
+  const editedUrlRef = useRef<string | null>(null);
+  const [gifSizeId, setGifSizeId] = useState<GifSizeId>(DEFAULT_GIF_SIZE);
+  const [gifSize, setGifSize] = useState<Size | null>(null);
   const [gifSrc, setGifSrc] = useState<string | null>(null);
   const [showUploadedImage, setShowUploadedImage] = useState(false);
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
@@ -38,17 +64,20 @@ function App() {
 
   const handleImageUpload = (file: File | undefined) => {
     const reader = new FileReader();
-    const imageWidth = 128;
 
     reader.onloadend = () => {
+      setOriginalSrc(reader.result as string);
       setimageSrc(reader.result as string);
-      setImageWidth(imageWidth);
     };
+    forgetEditedPhoto();
+    setEdits(NO_EDITS);
+    setEditing(null);
     if (file) {
       reader.readAsDataURL(file);
     }
     photoIdRef.current++;
     userMovedRef.current = false;
+    setPhotoSize(null);
     setPlacement(null);
     setFaceStatus("idle");
     setShowUploadedImage(true);
@@ -63,6 +92,9 @@ function App() {
     if (!image) return;
     const { width, height } = image;
     const photoId = photoIdRef.current;
+    const natural = { width: image.naturalWidth, height: image.naturalHeight };
+    setPhotoSize(natural);
+    setGifSizeId((id) => closestAvailable(natural, id));
     setPlacement(defaultPlacement(width, height));
     setFaceStatus("looking");
 
@@ -82,90 +114,82 @@ function App() {
       });
   };
 
+  const forgetEditedPhoto = () => {
+    if (editedUrlRef.current) URL.revokeObjectURL(editedUrlRef.current);
+    editedUrlRef.current = null;
+  };
+
+  const startEditing = () => {
+    if (!originalSrc) return;
+    const original = new Image();
+    original.src = originalSrc;
+    original
+      .decode()
+      .then(() => setEditing(original))
+      .catch((error: unknown) => console.error("Couldn't open the photo for editing:", error));
+  };
+
+  // Show the edited photo. Loading it runs face detection again, since the face may have moved.
+  const applyEdits = (next: Edits) => {
+    const original = editing;
+    setEditing(null);
+    if (!original || !originalSrc || JSON.stringify(next) === JSON.stringify(edits)) return;
+    const showPhoto = (src: string) => {
+      photoIdRef.current++;
+      userMovedRef.current = false;
+      setPlacement(null);
+      setPhotoSize(null);
+      setEdits(next);
+      setimageSrc(src);
+    };
+    if (isUnedited(next)) {
+      forgetEditedPhoto();
+      return showPhoto(originalSrc);
+    }
+    renderEdited(original, next)
+      .then((url) => {
+        forgetEditedPhoto();
+        editedUrlRef.current = url;
+        showPhoto(url);
+      })
+      .catch((error: unknown) => console.error("Couldn't edit the photo:", error));
+  };
+
   const handleUserMove = () => {
     userMovedRef.current = true;
     if (faceStatus === "looking") setFaceStatus("idle");
   };
 
-  const drawGifFrame = (
-    image: HTMLImageElement,
-    sunglasses: HTMLImageElement,
-    sunglassesX: number,
-    sunglassesY: number,
-    sunglassesWidth: number,
-    sunglassesHeight: number,
-  ) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "white";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, image.width, image.height);
-    ctx.drawImage(sunglasses, sunglassesX, sunglassesY, sunglassesWidth, sunglassesHeight);
-    return canvas.toDataURL("image/png");
-  };
-
   const handleGifCreation = () => {
     const image = imageRef.current;
     const sunglasses = sunglassesRef.current;
-    if (!image || !sunglasses) return;
-    setIsCreatingGif(true);
+    if (!image || !sunglasses || !photoSize) return;
     const imageRect = image.getBoundingClientRect();
     const sunglassesRect = sunglasses.getBoundingClientRect();
+    const output = sizeFor(photoSize, gifSizeId);
+    setIsCreatingGif(true);
 
-    const images = [];
-
-    // draw gif frame by frame
-    for (let i = -sunglassesRect.height; i <= sunglassesRect.top - imageRect.top; i += 2) {
-      images.push(
-        drawGifFrame(
-          image,
-          sunglasses,
-          sunglassesRect.left - imageRect.left,
-          i,
-          sunglassesRect.width,
-          sunglassesRect.height,
-        ),
-      );
-    }
-
-    // add 10 more frames at the end
-    for (let i = 0; i < 10; i++) {
-      images.push(
-        drawGifFrame(
-          image,
-          sunglasses,
-          sunglassesRect.left - imageRect.left,
-          sunglassesRect.top - imageRect.top,
-          sunglassesRect.width,
-          sunglassesRect.height,
-        ),
-      );
-    }
-
-    gifshot.createGIF(
+    makeGif(
+      image,
+      sunglasses,
       {
-        images: images,
-        gifWidth: image.width,
-        gifHeight: image.height,
-        numFrames: 5,
-        numWorkers: 5,
-        frameDuration: 0.01,
-        sampleInterval: 10,
+        x: sunglassesRect.left - imageRect.left,
+        y: sunglassesRect.top - imageRect.top,
+        width: sunglassesRect.width,
+        height: sunglassesRect.height,
       },
-      function (result) {
-        setIsCreatingGif(false);
-        if (result.error) {
-          console.error("An error occurred: ", result.errorMsg);
-          return;
-        }
-        setGifSrc(result.image);
+      imageRect.width,
+      output,
+    )
+      .then((gif) => {
+        setGifSrc(gif);
+        setGifSize(output);
         setShowUploadedImage(false);
         setShowCreateGifButton(false);
         setShowGif(true);
-      },
-    );
+      })
+      .catch((error: unknown) => console.error("Couldn't make the GIF:", error))
+      .finally(() => setIsCreatingGif(false));
   };
 
   const handleDownload = () => {
@@ -181,6 +205,12 @@ function App() {
   const resetApp = () => {
     setimageSrc(null);
     setGifSrc(null);
+    setGifSize(null);
+    setPhotoSize(null);
+    setOriginalSrc(null);
+    setEdits(NO_EDITS);
+    setEditing(null);
+    forgetEditedPhoto();
     setShowUploadedImage(false);
     setShowCreateGifButton(false);
     setShowGif(false);
@@ -200,27 +230,49 @@ function App() {
       <div className="main-container">
         {!showUploadedImage && !showGif && <ImageUpload onUpload={handleImageUpload} />}
 
+        {showUploadedImage && editing && (
+          <PhotoEditor
+            photo={editing}
+            edits={edits}
+            onApply={applyEdits}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+
+        {/* Hidden, not removed, while editing, so Cancel keeps the sunglasses where they were. */}
         {showUploadedImage && (
-          <div className="image-container fade-in">
+          <div className="image-container fade-in" hidden={!!editing}>
             <div
               className="image-preview"
               style={{ position: "relative", width: "fit-content", margin: "0 auto" }}
             >
-              <UploadedImage
-                ref={imageRef}
-                src={imageSrc ?? undefined}
-                width={imageWidth}
-                onLoad={handlePhotoLoad}
-              />
+              <UploadedImage ref={imageRef} src={imageSrc ?? undefined} onLoad={handlePhotoLoad} />
               <Sunglasses ref={sunglassesRef} placement={placement} onUserMove={handleUserMove} />
             </div>
             <p className="face-status" role="status">
               {FACE_STATUS_TEXT[faceStatus]}
             </p>
+            <button
+              type="button"
+              className="secondary-button edit-photo-button"
+              onClick={startEditing}
+              disabled={isCreatingGif || !photoSize}
+            >
+              ✂️ Rotate, flip or crop
+            </button>
           </div>
         )}
 
-        {showCreateGifButton && (
+        {showCreateGifButton && photoSize && !editing && (
+          <SizePicker
+            photo={photoSize}
+            value={gifSizeId}
+            onChange={setGifSizeId}
+            disabled={isCreatingGif}
+          />
+        )}
+
+        {showCreateGifButton && !editing && (
           <CreateGifButton
             onClick={handleGifCreation}
             disabled={isCreatingGif}
@@ -233,6 +285,11 @@ function App() {
         {showGif && (
           <div className="gif-result-card">
             <Gif src={gifSrc ?? undefined} />
+            {gifSrc && gifSize && (
+              <p className="gif-details">
+                {gifSize.width}×{gifSize.height} · {formatBytes(gifBytes(gifSrc))}
+              </p>
+            )}
             <div
               style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}
             >

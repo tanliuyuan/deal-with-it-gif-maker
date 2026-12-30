@@ -13,11 +13,17 @@ const Gif = ({ src }: { src?: string }) => {
         🎉 Your "Deal With It" GIF is Ready!
       </h3>
       <div className="gif-result">
+        {/* Shown at its real size (an emoji stays small), but never wider than the card or screen. */}
         <img
           alt="deal-with-it"
-          className="img-fluid"
           src={src}
-          style={{ width: "100%", height: "auto", display: "block" }}
+          style={{
+            display: "block",
+            maxWidth: "min(480px, 100%)",
+            maxHeight: "60vh",
+            width: "auto",
+            height: "auto",
+          }}
         />
       </div>
     </div>

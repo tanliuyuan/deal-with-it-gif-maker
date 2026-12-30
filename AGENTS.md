@@ -31,8 +31,28 @@ Read `README.md` first for what the app does and how to run it.
   - When you verify a change in a browser, check the Network tab, or record request hosts, to confirm
     the only host is the app's own.
 - `App.tsx` holds all state. `handleGifCreation` reads the on-screen positions of the photo and the
-  sunglasses with `getBoundingClientRect`, draws one canvas frame per 2px step as the sunglasses slide
-  down from above the photo, adds 10 frames held at the end, and passes the frames to `gifshot`.
+  sunglasses with `getBoundingClientRect` and hands them to `makeGif.ts`, which scales them from the
+  editor's size to the GIF size, draws 20 sliding frames plus 10 held frames from the full-resolution
+  photo, and encodes them with `gifshot`.
+- The editor size and the GIF size are independent. The editor shows the photo up to 480px wide
+  (`.uploaded-photo` in `App.css`); the GIF size comes from `gifSize.ts` (Emoji, Small, Medium, Large,
+  Original by longest side, never upscaled). Anything measured in the editor must be scaled by
+  `GIF width / shown width` before drawing.
+- Rotate, flip and crop (`photoEdits.ts`, `components/PhotoEditor.tsx`) are stored as `Edits` and
+  always applied to the original photo, never to an already-edited one. `renderEdited` draws the
+  result to a canvas and `App.tsx` swaps it in as the photo (an object URL; revoke old ones), which
+  reloads it and runs face detection again. The order is rotate, then flip, then crop; `rotate()`
+  turns the other way underneath when the photo is flipped, so the turn looks right on screen.
+  Crops are fractions of the rotated and flipped photo; `tidy()` rounds them so flipping twice gives
+  back exactly the same values.
+- While editing, the sunglasses editor is hidden, not unmounted. Unmounting would reload the photo
+  on Cancel and throw away where the person put the sunglasses.
+- react-moveable gotchas found the hard way: with `bounds` `position: "css"`, `right` and `bottom`
+  are distances from the container's right and bottom edges (so `0`, not the width and height), and
+  bounds need `snappable`. Handles render where `<Moveable>` is in the tree, so keep it outside any
+  `overflow: hidden` element or the handles on the edges get clipped and can't be grabbed.
+- The sunglasses are drawn with `imageSmoothingEnabled = false` so the pixel art stays crisp when
+  scaled up. Keep smoothing on for the photo.
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
@@ -63,6 +83,9 @@ Read `README.md` first for what the app does and how to run it.
   drawing has no rotation).
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
-- The uploaded photo is always shown and rendered at 128px wide, so GIFs are small and the drag
-  handles crowd small sunglasses.
-- `numFrames` in the `gifshot` options has no effect when `images` is passed.
+- GIFs are large. `gifshot` stores every frame in full even though only the sunglasses move, so a
+  128px Emoji GIF of a detailed photo is around 400 KB (over Slack's 128 KB emoji limit), and
+  Original can reach tens of MB and take 15+ seconds. An encoder that writes only the changed pixels
+  per frame would cut this a lot.
+- The sunglasses' position is in editor pixels, so resizing the window (or rotating a phone) after
+  placing them can shift them relative to the photo.
