@@ -1,4 +1,4 @@
-import { turnedSize, type GifJob, type Pixels } from "./encodeGif";
+import { turnedSize, type GifJob, type GlassesInGif, type Pixels } from "./encodeGif";
 import type { Size } from "./gifSize";
 import type { GifWorkerReply } from "./gifWorker";
 
@@ -64,28 +64,38 @@ function encodeInWorker(job: GifJob): Promise<Uint8Array> {
   });
 }
 
+/** Where one pair of sunglasses goes in a GIF `scale` times the size of the photo as shown. */
+function inGif(box: Box, scale: number): GlassesInGif {
+  const size = {
+    width: Math.max(1, Math.round(box.width * scale)),
+    height: Math.max(1, Math.round(box.height * scale)),
+  };
+  // The encoder works with the box the turned sunglasses fit in, centered on the same spot.
+  const turned = turnedSize(size, box.angle);
+  const center = {
+    x: (box.x + box.width / 2) * scale,
+    y: (box.y + box.height / 2) * scale,
+  };
+  return {
+    size,
+    angle: box.angle,
+    x: center.x - turned.width / 2,
+    tops: slideTops(center.y - turned.height / 2, turned.height),
+  };
+}
+
 /**
- * Makes the GIF at `output` size from the full-resolution photo. `sunglassesBox` is measured on
- * the photo as shown (`shownWidth` wide) and scaled up or down to match.
+ * Makes the GIF at `output` size from the full-resolution photo. `boxes` (one per pair of
+ * sunglasses) are measured on the photo as shown (`shownWidth` wide) and scaled up or down to match.
  */
 export async function makeGif(
   photo: HTMLImageElement,
   sunglasses: HTMLImageElement,
-  sunglassesBox: Box,
+  boxes: Box[],
   shownWidth: number,
   output: Size,
 ): Promise<Gif> {
   const scale = output.width / shownWidth;
-  const glassesSize = {
-    width: Math.max(1, Math.round(sunglassesBox.width * scale)),
-    height: Math.max(1, Math.round(sunglassesBox.height * scale)),
-  };
-  // The encoder works with the box the turned sunglasses fit in, centered on the same spot.
-  const turned = turnedSize(glassesSize, sunglassesBox.angle);
-  const center = {
-    x: (sunglassesBox.x + sunglassesBox.width / 2) * scale,
-    y: (sunglassesBox.y + sunglassesBox.height / 2) * scale,
-  };
   const job: GifJob = {
     // GIFs have no partial transparency, so transparent parts of a photo become white.
     background: pixels(photo, output, "white"),
@@ -95,10 +105,7 @@ export async function makeGif(
       width: sunglasses.naturalWidth,
       height: sunglasses.naturalHeight,
     }),
-    glassesSize,
-    angle: sunglassesBox.angle,
-    x: center.x - turned.width / 2,
-    tops: slideTops(center.y - turned.height / 2, turned.height),
+    glasses: boxes.map((box) => inGif(box, scale)),
     frameMs: FRAME_MS,
   };
   const bytes = await encodeInWorker(job);

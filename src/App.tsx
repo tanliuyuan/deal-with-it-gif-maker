@@ -14,13 +14,23 @@ import {
 import { makeGif, type Gif as GifFile } from "./makeGif";
 import { useOnResize } from "./useOnResize";
 import { isUnedited, NO_EDITS, renderEdited, samePhoto, type Edits } from "./photoEdits";
-import { defaultPlacement, heightFor, measure, placeOnEyes, type Placement } from "./placement";
+import {
+  defaultPlacement,
+  heightFor,
+  MAX_FACES,
+  measure,
+  placeOnEyes,
+  type Placement,
+} from "./placement";
 import PhotoEditor from "./components/PhotoEditor";
 import SizePicker from "./components/SizePicker";
 import Sunglasses from "./components/Sunglasses";
 import UploadedImage from "./components/UploadedImage";
 
 type FaceStatus = "idle" | "looking" | "found" | "none" | "failed";
+
+/** One pair of sunglasses on the photo. `id` keeps each pair's element as others come and go. */
+type Pair = { id: number; placement: Placement };
 
 const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
   idle: "Drag the sunglasses into place. Use the handles or pinch to resize and turn them.",
@@ -37,7 +47,9 @@ const formatBytes = (bytes: number) =>
 
 function App() {
   const imageRef = useRef<HTMLImageElement>(null);
-  const sunglassesRef = useRef<HTMLImageElement>(null);
+  // Each pair's element, by id. GIF making and resizing read where the person put them from these.
+  const sunglassesRefs = useRef(new Map<number, HTMLImageElement>());
+  const nextPairIdRef = useRef(0);
   const previewRef = useRef<HTMLDivElement>(null);
   const [imageSrc, setimageSrc] = useState<string | null>(null);
   const [photoSize, setPhotoSize] = useState<Size | null>(null);
@@ -60,7 +72,10 @@ function App() {
   const [showCreateGifButton, setShowCreateGifButton] = useState(false);
   const [showGif, setShowGif] = useState(false);
   const [isCreatingGif, setIsCreatingGif] = useState(false);
-  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [pairs, setPairsState] = useState<Pair[]>([]);
+  const setPairs = (placements: Placement[]) =>
+    setPairsState(placements.map((placement) => ({ id: nextPairIdRef.current++, placement })));
+  const [facesFound, setFacesFound] = useState(0);
   const [faceStatus, setFaceStatus] = useState<FaceStatus>("idle");
   // Face detection can finish after the person has moved the sunglasses or picked another photo.
   // These let a late result know it should be ignored.
@@ -75,11 +90,18 @@ function App() {
     const last = shownSizeRef.current;
     shownSizeRef.current = size;
     const image = imageRef.current;
-    const sunglasses = sunglassesRef.current;
-    if (!last || last.width === size.width || !placement || !image || !sunglasses) return;
+    if (!last || last.width === size.width || pairs.length === 0 || !image) return;
     const scale = size.width / last.width;
-    const now = measure(sunglasses, image.getBoundingClientRect());
-    setPlacement({ ...now, x: now.x * scale, y: now.y * scale, width: now.width * scale });
+    const photoBox = image.getBoundingClientRect();
+    setPairsState(
+      pairs.map((pair) => {
+        const el = sunglassesRefs.current.get(pair.id);
+        if (!el) return pair;
+        const now = measure(el, photoBox);
+        const placement = { ...now, x: now.x * scale, y: now.y * scale, width: now.width * scale };
+        return { ...pair, placement };
+      }),
+    );
   });
   // The size the GIF is made at: the pick, or the next smaller one if the photo is too small for it.
   const sizeId = photoSize && closestAvailable(photoSize, gifSizeId);
@@ -102,7 +124,7 @@ function App() {
     photoIdRef.current++;
     userMovedRef.current = false;
     setPhotoSize(null);
-    setPlacement(null);
+    setPairs([]);
     setFaceStatus("idle");
     setShowUploadedImage(true);
     setShowCreateGifButton(true);
@@ -120,17 +142,18 @@ function App() {
     setBusy(null);
     const natural = { width: image.naturalWidth, height: image.naturalHeight };
     setPhotoSize(natural);
-    setPlacement(defaultPlacement(width, height));
+    setPairs([defaultPlacement(width, height)]);
     setFaceStatus("looking");
 
     import("./faceDetection")
-      .then(({ findEyes }) => findEyes(image))
-      .then((eyes) => {
+      .then(({ findFaces }) => findFaces(image))
+      .then((faces) => {
         if (photoId !== photoIdRef.current) return;
-        if (!eyes) return setFaceStatus("none");
+        if (faces.length === 0) return setFaceStatus("none");
         if (userMovedRef.current) return setFaceStatus("idle");
         // Measured now, in case the photo changed size on screen while the detector ran.
-        setPlacement(placeOnEyes(eyes, image.width, image.height));
+        setPairs(faces.map((eyes) => placeOnEyes(eyes, image.width, image.height)));
+        setFacesFound(faces.length);
         setFaceStatus("found");
       })
       .catch((error: unknown) => {
@@ -179,7 +202,7 @@ function App() {
     const showPhoto = (src: string) => {
       photoIdRef.current++;
       userMovedRef.current = false;
-      setPlacement(null);
+      setPairs([]);
       setPhotoSize(null);
       setEdits(next);
       setimageSrc(src);
@@ -209,23 +232,42 @@ function App() {
     if (faceStatus === "looking") setFaceStatus("idle");
   };
 
+  // Another pair, for a face the detector missed: the size of the first pair, in the middle.
+  const addPair = () => {
+    const image = imageRef.current;
+    if (!image || pairs.length >= MAX_FACES) return;
+    handleUserMove();
+    const first = sunglassesRefs.current.get(pairs[0]?.id);
+    const start = defaultPlacement(image.width, image.height);
+    const width = first ? measure(first, image.getBoundingClientRect()).width : start.width;
+    const placement = {
+      x: (image.width - width) / 2,
+      y: image.height / 2 - heightFor(width) / 2,
+      width,
+      angle: 0,
+    };
+    setPairsState([...pairs, { id: nextPairIdRef.current++, placement }]);
+  };
+
+  const removePair = (id: number) => {
+    handleUserMove();
+    setPairsState(pairs.filter((pair) => pair.id !== id));
+  };
+
   const handleGifCreation = () => {
     const image = imageRef.current;
-    const sunglasses = sunglassesRef.current;
-    if (!image || !sunglasses || !photoSize || !sizeId || busy) return;
+    const elements = pairs.flatMap((pair) => sunglassesRefs.current.get(pair.id) ?? []);
+    if (!image || elements.length === 0 || !photoSize || !sizeId || busy) return;
     const imageRect = image.getBoundingClientRect();
-    const where = measure(sunglasses, imageRect);
+    const boxes = elements.map((el) => {
+      const where = measure(el, imageRect);
+      return { ...where, height: heightFor(where.width) };
+    });
     const output = sizeFor(photoSize, sizeId);
     setIsCreatingGif(true);
     setError(null);
 
-    makeGif(
-      image,
-      sunglasses,
-      { ...where, height: heightFor(where.width) },
-      imageRect.width,
-      output,
-    )
+    makeGif(image, elements[0], boxes, imageRect.width, output)
       .then((made) => {
         setGif(made);
         setGifSize(output);
@@ -266,7 +308,7 @@ function App() {
     setShowCreateGifButton(false);
     setShowGif(false);
     setIsCreatingGif(false);
-    setPlacement(null);
+    setPairs([]);
     setFaceStatus("idle");
     photoIdRef.current++;
   };
@@ -304,28 +346,47 @@ function App() {
                 onLoad={handlePhotoLoad}
                 onError={handlePhotoError}
               />
-              <Sunglasses
-                ref={sunglassesRef}
-                placement={placement}
-                onUserMove={handleUserMove}
-                pinchArea={previewRef}
-              />
+              {pairs.map(({ id, placement }) => (
+                <Sunglasses
+                  key={id}
+                  ref={(el) => {
+                    if (el) sunglassesRefs.current.set(id, el);
+                    else sunglassesRefs.current.delete(id);
+                  }}
+                  placement={placement}
+                  onUserMove={handleUserMove}
+                  pinchArea={previewRef}
+                  onRemove={pairs.length > 1 ? () => removePair(id) : undefined}
+                />
+              ))}
             </div>
             <p className="face-status" role="status">
               {busy === "applying"
                 ? "Applying your edits…"
                 : busy === "opening"
                   ? "Opening the editor…"
-                  : FACE_STATUS_TEXT[faceStatus]}
+                  : faceStatus === "found" && facesFound > 1
+                    ? `Found ${facesFound} faces! ${FACE_STATUS_TEXT.found.replace(/^Found a face! /, "")}`
+                    : FACE_STATUS_TEXT[faceStatus]}
             </p>
-            <button
-              type="button"
-              className="secondary-button edit-photo-button"
-              onClick={startEditing}
-              disabled={isCreatingGif || !photoSize || !!busy}
-            >
-              ✂️ Rotate, flip or crop
-            </button>
+            <div className="photo-actions">
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={addPair}
+                disabled={isCreatingGif || !photoSize || !!busy || pairs.length >= MAX_FACES}
+              >
+                🕶️ Add sunglasses
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={startEditing}
+                disabled={isCreatingGif || !photoSize || !!busy}
+              >
+                ✂️ Rotate, flip or crop
+              </button>
+            </div>
           </div>
         )}
 

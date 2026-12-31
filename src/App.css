@@ -205,7 +205,9 @@ body {
   /* Two fingers on the photo resize the sunglasses instead of zooming the page. One still scrolls. */
   touch-action: pan-x pan-y;
   border-radius: 16px;
-  overflow: hidden;
+  /* Clip, not hidden: a hidden overflow can still be scrolled, and focusing a remove button near
+     the edge scrolled the photo sideways. */
+  overflow: clip;
   box-shadow: var(--photo-shadow);
 }
 
@@ -476,9 +478,12 @@ body {
   opacity: 0.5;
 }
 
-.edit-photo-button {
-  display: block;
-  margin: 1rem auto 0;
+.photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
 }
 
 .link-button {
@@ -607,4 +612,25 @@ body {
   color: var(--text-light);
   font-size: 0.9rem;
   font-weight: 400;
+}
+
+/* The × on each pair of sunglasses, drawn by Moveable next to its handles. */
+.remove-sunglasses {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #ef4444;
+  color: white;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  pointer-events: auto;
+  cursor: pointer;
 }

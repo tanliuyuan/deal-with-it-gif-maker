@@ -1,21 +1,21 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
-import { findEyes } from "./faceDetection";
+import { findFaces } from "./faceDetection";
 import { makeGif } from "./makeGif";
 import { renderEdited } from "./photoEdits";
 import { heightFor, placeOnEyes } from "./placement";
 import { resizeAll } from "./test/resizeObserver";
 
 // jsdom has no canvas or layout engine, and react-moveable needs both.
-vi.mock("react-moveable", () => ({ default: () => null }));
+vi.mock("react-moveable", () => ({ default: () => null, makeAble: (name: string) => ({ name }) }));
 // The real GIF is made in a Web Worker, which jsdom doesn't have; encodeGif.test.ts tests the encoder.
 vi.mock("./makeGif", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./makeGif")>()),
   makeGif: vi.fn(),
 }));
 // The real detector needs WebAssembly and a canvas; check it in a real browser (see AGENTS.md).
-vi.mock("./faceDetection", () => ({ findEyes: vi.fn() }));
+vi.mock("./faceDetection", () => ({ findFaces: vi.fn() }));
 // Drawing the edited photo needs a real canvas; the edit math itself is tested in photoEdits.test.ts.
 vi.mock("./photoEdits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./photoEdits")>()),
@@ -26,14 +26,14 @@ vi.mock("./photoEdits", async (importOriginal) => ({
 const mockMakeGif = vi.mocked(makeGif);
 /** The GIF size makeGif was asked for. */
 const outputSize = (call = 0) => mockMakeGif.mock.calls[call][4];
-const mockFindEyes = vi.mocked(findEyes);
+const mockFindFaces = vi.mocked(findFaces);
 const mockRenderEdited = vi.mocked(renderEdited);
 const EYES = { left: { x: 0.3, y: 0.4 }, right: { x: 0.7, y: 0.4 } };
 const photo = () => new File(["fake"], "face.png", { type: "image/png" });
 
 beforeEach(() => {
   mockMakeGif.mockReset().mockResolvedValue({ url: "blob:gif", bytes: 1024 });
-  mockFindEyes.mockReset().mockResolvedValue(null);
+  mockFindFaces.mockReset().mockResolvedValue([]);
   mockRenderEdited.mockReset().mockResolvedValue("blob:edited");
   // jsdom can't decode images or make object URLs.
   HTMLImageElement.prototype.decode = () => Promise.resolve();
@@ -97,7 +97,7 @@ test("dropping a photo works like choosing one", async () => {
 });
 
 test("puts the sunglasses on the face it finds", async () => {
-  mockFindEyes.mockResolvedValue(EYES);
+  mockFindFaces.mockResolvedValue([EYES]);
   await uploadPhoto();
 
   expect(await screen.findByText(/found a face/i)).toBeInTheDocument();
@@ -145,7 +145,7 @@ test("says so when there's no face", async () => {
 
 test("still works when face detection fails", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  mockFindEyes.mockRejectedValue(new Error("no WebAssembly"));
+  mockFindFaces.mockRejectedValue(new Error("no WebAssembly"));
   await uploadPhoto();
 
   expect(await screen.findByText(/couldn't look for a face/i)).toBeInTheDocument();
@@ -153,8 +153,8 @@ test("still works when face detection fails", async () => {
 });
 
 test("ignores a face found for a photo that's been replaced", async () => {
-  let finishFirst: (eyes: typeof EYES) => void = () => {};
-  mockFindEyes.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
+  let finishFirst: (faces: (typeof EYES)[]) => void = () => {};
+  mockFindFaces.mockReturnValueOnce(new Promise((resolve) => (finishFirst = resolve)));
   const user = await uploadPhoto();
   await makeTheGif(user);
   await user.click(screen.getByRole("button", { name: /create another/i }));
@@ -162,7 +162,7 @@ test("ignores a face found for a photo that's been replaced", async () => {
   await loadPhoto();
   expect(await screen.findByText(/couldn't find a face/i)).toBeInTheDocument();
 
-  finishFirst(EYES);
+  finishFirst([EYES]);
 
   await new Promise((r) => setTimeout(r, 0));
   expect(screen.getByText(/couldn't find a face/i)).toBeInTheDocument();
@@ -287,12 +287,12 @@ test("rotating the photo shows the edited photo and looks for the face again", a
 
   expect(mockRenderEdited.mock.calls[0][1]).toMatchObject({ rotation: 90, flipped: false });
   await loadEditedPhoto();
-  await waitFor(() => expect(mockFindEyes).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(mockFindFaces).toHaveBeenCalledTimes(2));
   expect(screen.getByRole("button", { name: /deal with it/i })).toBeInTheDocument();
 });
 
 test("Cancel leaves the photo and the sunglasses as they were", async () => {
-  mockFindEyes.mockResolvedValue(EYES);
+  mockFindFaces.mockResolvedValue([EYES]);
   const user = await uploadPhoto();
   await screen.findByText(/found a face/i);
   const before = screen.getByAltText("Sunglasses").style.transform;
@@ -304,7 +304,7 @@ test("Cancel leaves the photo and the sunglasses as they were", async () => {
   expect(mockRenderEdited).not.toHaveBeenCalled();
   expect(screen.getByAltText("UploadedImage").getAttribute("src")).toMatch(/^data:/);
   expect(screen.getByAltText("Sunglasses").style.transform).toBe(before);
-  expect(mockFindEyes).toHaveBeenCalledTimes(1);
+  expect(mockFindFaces).toHaveBeenCalledTimes(1);
 });
 
 test("a square crop is the biggest centered square", async () => {
@@ -396,3 +396,43 @@ test("says so when edits can't be applied", async () => {
 async function loadEditedPhoto(src = "blob:edited") {
   fireEvent.load(await findPhoto(src));
 }
+
+const SECOND_FACE = { left: { x: 0.1, y: 0.6 }, right: { x: 0.25, y: 0.6 } };
+
+test("puts sunglasses on every face it finds", async () => {
+  mockFindFaces.mockResolvedValue([EYES, SECOND_FACE]);
+  const user = await uploadPhoto();
+
+  expect(await screen.findByText(/found 2 faces/i)).toBeInTheDocument();
+  expect(screen.getAllByAltText("Sunglasses")).toHaveLength(2);
+
+  await makeTheGif(user);
+  expect(mockMakeGif.mock.calls[0][2]).toHaveLength(2); // a box for each pair
+});
+
+test("adds sunglasses for a face it missed, up to three pairs", async () => {
+  const user = await uploadPhoto();
+  await screen.findByText(/couldn't find a face/i);
+  const add = screen.getByRole("button", { name: /add sunglasses/i });
+
+  await user.click(add);
+  expect(screen.getAllByAltText("Sunglasses")).toHaveLength(2);
+  await user.click(add);
+  expect(screen.getAllByAltText("Sunglasses")).toHaveLength(3);
+  expect(add).toBeDisabled();
+
+  await makeTheGif(user);
+  expect(mockMakeGif.mock.calls[0][2]).toHaveLength(3);
+});
+
+test("added sunglasses aren't replaced by a face found afterwards", async () => {
+  let finish: (faces: (typeof EYES)[]) => void = () => {};
+  mockFindFaces.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+  const user = await uploadPhoto();
+  await user.click(screen.getByRole("button", { name: /add sunglasses/i }));
+
+  finish([EYES]);
+
+  await new Promise((r) => setTimeout(r, 0));
+  expect(screen.getAllByAltText("Sunglasses")).toHaveLength(2);
+});

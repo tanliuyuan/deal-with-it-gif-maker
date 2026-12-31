@@ -67,11 +67,23 @@ Read `README.md` first for what the app does and how to run it.
   Keep smoothing on for the photo (the canvas default).
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
-  full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
+  full-size photo and returns the two eye keypoints of each of the largest faces, up to
+  `MAX_FACES` (3, in `placement.ts` so importing it doesn't pull the detector into the main bundle).
+  Each face gets its own pair of sunglasses. `src/placement.ts` turns
   those into a size and position. They're always placed level: BlazeFace's eye points are too
   coarse to tilt them reliably (a few pixels off is several degrees on a small face), so turning is
   left to the person. A result that arrives after the person has dragged the sunglasses,
-  or after they picked another photo, is ignored.
+  (or added or removed a pair), or after they picked another photo, is ignored.
+- Several pairs: `App.tsx` keeps a list of `{ id, placement }` and an element per id. **Add
+  sunglasses** adds one (up to `MAX_FACES`), and each pair has a × (a custom Moveable able in
+  `Sunglasses.tsx`) unless it's the last one. A pinch moves only the pair nearest the point between
+  the fingers. The GIF job has one entry per pair; they all slide in together, later ones on top.
+- More react-moveable gotchas: render `<Moveable>` after its target, or its target ref isn't set yet
+  when it mounts and the handles never show (`display: none`). A custom able draws inside the
+  control box, so position it with `moveable.state.pos*` (relative to the box), not `getRect()`
+  (relative to the container). Its buttons need `pointerup`: Moveable swallows the click after a
+  tap. The photo box uses `overflow: clip`, not `hidden`: a hidden overflow can still scroll, and
+  focusing a × near the edge scrolled the photo sideways.
 - The MediaPipe engine (`vision_wasm_internal.wasm`, ~3 MB compressed) and the model
   (`src/assets/blaze_face_short_range.tflite`) are bundled by Vite and served from this site. Don't
   switch them to a CDN: the app makes no third-party requests. The engine is imported from the same
@@ -126,7 +138,7 @@ dark` is what keeps browsers' automatic dark modes (iOS, Chrome) from darkening 
 
 ## Known rough edges
 
-- Only the largest face gets sunglasses.
+- Only the three largest faces get sunglasses automatically; more can't be added.
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
 - The GIF uses one 255-color palette for the whole animation, with no dithering, so smooth

@@ -1,5 +1,12 @@
 import { GifReader } from "omggif";
-import { encodeGif, mergeFrames, turnedSize, type GifJob, type Pixels } from "./encodeGif";
+import {
+  encodeGif,
+  mergeFrames,
+  turnedSize,
+  type GifJob,
+  type GlassesInGif,
+  type Pixels,
+} from "./encodeGif";
 import { FRAME_MS, HOLD_FRAMES, SLIDE_FRAMES, slideTops } from "./makeGif";
 
 // A 64×48 test "photo": a smooth gradient, so it has lots of colors like a real one.
@@ -23,15 +30,22 @@ function glasses(): Pixels {
   return { width, height, data };
 }
 
-const job = (overrides: Partial<GifJob> = {}): GifJob => ({
-  background: photo(),
-  sunglasses: glasses(),
-  glassesSize: { width: 12, height: 4 },
+// One pair of sunglasses, 12×4 at (26, 20), sliding in from above.
+const pair = (overrides: Partial<GlassesInGif> = {}): GlassesInGif => ({
+  size: { width: 12, height: 4 },
   angle: 0,
   x: 26,
   tops: slideTops(20, 4),
-  frameMs: FRAME_MS,
   ...overrides,
+});
+
+// A GIF job with one pair. `onePair` changes that pair; `rest` changes the rest of the job.
+const job = (onePair: Partial<GlassesInGif> = {}, rest: Partial<GifJob> = {}): GifJob => ({
+  background: photo(),
+  sunglasses: glasses(),
+  glasses: [pair(onePair)],
+  frameMs: FRAME_MS,
+  ...rest,
 });
 
 /** Decodes a GIF and plays it like a browser would, returning what each frame looks like. */
@@ -104,19 +118,20 @@ test("the held frames become one long frame with the same total time", () => {
 });
 
 test("is much smaller than storing every frame in full", () => {
-  const big = job({ background: photo(320, 240), x: 130, tops: slideTops(100, 4) });
-  const delta = encodeGif(big).byteLength;
+  const big = (tops: number[]) => job({ x: 130, tops }, { background: photo(320, 240) });
+  const delta = encodeGif(big(slideTops(100, 4))).byteLength;
   // The same GIF with every frame stored whole would hold the photo 30 times over.
-  const oneFrame = encodeGif({ ...big, tops: [100] }).byteLength;
+  const oneFrame = encodeGif(big([100])).byteLength;
   expect(delta).toBeLessThan(oneFrame * 2);
 });
 
 test("merges frames that look the same", () => {
   const off = (top: number) => top < -10;
-  expect(mergeFrames([-20, -15, -5, 0, 0, 0], 100, off)).toEqual([
-    { top: -20, delay: 200 },
-    { top: -5, delay: 100 },
-    { top: 0, delay: 300 },
+  const same = (a: number, b: number) => a === b || (off(a) && off(b));
+  expect(mergeFrames([-20, -15, -5, 0, 0, 0], 100, same)).toEqual([
+    { state: -20, delay: 200 },
+    { state: -5, delay: 100 },
+    { state: 0, delay: 300 },
   ]);
 });
 
@@ -129,7 +144,7 @@ test("sunglasses hanging off the edge of the photo are cut off, not wrapped", ()
 
 test("the sunglasses are scaled up pixel by pixel, without a big canvas", () => {
   // The 12×4 sunglasses at twice their size: each pixel becomes a crisp 2×2 block.
-  const { frames } = play(encodeGif(job({ glassesSize: { width: 24, height: 8 } })));
+  const { frames } = play(encodeGif(job({ size: { width: 24, height: 8 } })));
   const last = frames[frames.length - 1].pixels;
   const black = [0, 0, 0];
   // Top-left corner is transparent in the image, so its 2×2 block shows the photo.
@@ -183,4 +198,32 @@ test("not turning gives the same GIF as before turning existed", () => {
   const level = encodeGif(job());
   const tiny = encodeGif(job({ angle: 1e-12 }));
   expect(tiny).toEqual(level);
+});
+
+test("several pairs slide in together, each where it was put", () => {
+  const two = job({}, { glasses: [pair({ x: 4 }), pair({ x: 44, tops: slideTops(30, 4) })] });
+  const { frames } = play(encodeGif(two));
+  const last = frames[frames.length - 1].pixels;
+  const black = [0, 0, 0];
+  expect(pixel(last, 64, 6, 21)).toEqual(black); // the first pair, at (4, 20)
+  expect(pixel(last, 64, 46, 31)).toEqual(black); // the second, at (44, 30)
+  expect(pixel(last, 64, 30, 21)).not.toEqual(black); // nothing in between
+  expect(pixel(last, 64, 6, 31)).not.toEqual(black);
+  // They start together, above the photo, and arrive in the same frame.
+  const first = frames[0].pixels;
+  expect(pixel(first, 64, 6, 21)).not.toEqual(black);
+  expect(pixel(first, 64, 46, 31)).not.toEqual(black);
+});
+
+test("overlapping pairs: the later one is on top", () => {
+  // A second pair with only its transparent corners over the first's middle shows the first.
+  const both = job({}, { glasses: [pair(), pair({ x: 26 + 10 })] });
+  const { frames } = play(encodeGif(both));
+  const last = frames[frames.length - 1].pixels;
+  expect(pixel(last, 64, 36, 20)).toEqual([0, 0, 0]); // second's transparent corner, first's black
+  expect(pixel(last, 64, 40, 21)).toEqual([0, 0, 0]); // the second pair itself
+});
+
+test("a GIF needs at least one pair of sunglasses", () => {
+  expect(() => encodeGif(job({}, { glasses: [] }))).toThrow();
 });

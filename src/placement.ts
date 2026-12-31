@@ -1,5 +1,8 @@
 export type Point = { x: number; y: number };
 
+/** The most pairs of sunglasses: one per face, for up to this many faces. */
+export const MAX_FACES = 3;
+
 /** Eye centers as fractions (0 to 1) of the photo's width and height. */
 export type Eyes = { left: Point; right: Point };
 
