@@ -68,7 +68,9 @@ Read `README.md` first for what the app does and how to run it.
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
-  those into a size and position. A result that arrives after the person has dragged the sunglasses,
+  those into a size and position. They're always placed level: BlazeFace's eye points are too
+  coarse to tilt them reliably (a few pixels off is several degrees on a small face), so turning is
+  left to the person. A result that arrives after the person has dragged the sunglasses,
   or after they picked another photo, is ignored.
 - The MediaPipe engine (`vision_wasm_internal.wasm`, ~3 MB compressed) and the model
   (`src/assets/blaze_face_short_range.tflite`) are bundled by Vite and served from this site. Don't
@@ -76,11 +78,19 @@ Read `README.md` first for what the app does and how to run it.
   npm package as the JS API, so upgrading `@mediapipe/tasks-vision` keeps them in step.
 - `SUNGLASSES_IMAGE` in `placement.ts` holds where the lenses sit in `public/images/sunglasses.png`
   (measured from its pixels). If you replace that image, measure again.
-- `Sunglasses.tsx` uses `react-moveable` for dragging and scaling. Scaling works through the CSS
-  `transform` (`e.drag.transform`), not by changing width/height, which is why GIF making reads the
-  bounding box instead of the element's `width`.
+- `Sunglasses.tsx` uses `react-moveable` for dragging, scaling and turning (snaps to level within
+  5°). Moveable writes its own CSS `transform` (`e.drag.transform`, with `scale()` and `rotate()`),
+  so never parse the transform or read `width`: `measure()` in `placement.ts` reads where the
+  sunglasses are from the screen (bounding box plus the angle from the computed transform matrix),
+  and everything that needs their position (GIF making, rescaling, pinching) uses it. A `Placement`
+  is the box before turning plus `angle` in radians, turned around its center, the same as CSS
+  `translate(x, y) rotate(angle)`.
+- Turned sunglasses in the GIF: `makeGif.ts` passes the box the turned sunglasses fit in
+  (`turnedSize` in `encodeGif.ts`), and the encoder fills it by turning each pixel back onto the
+  image, nearest neighbor, so they stay crisp at any angle. With angle 0 the output is exactly what it
+  was before turning existed (a test checks that).
 - Pinching is handled by `Sunglasses.tsx` itself, not Moveable: two fingers anywhere on the photo
-  (`pinchArea`) resize the sunglasses around the point between them (`pinch()` in `placement.ts`).
+  (`pinchArea`) resize and turn the sunglasses around the point between them (`pinch()` in `placement.ts`).
   Moveable's `pinchable` only worked with both fingers on the sunglasses, so it's off. The photo has
   `touch-action: pan-x pan-y`, so a pinch there doesn't zoom the page but one finger still scrolls.
   jsdom can't do multi-touch; check gestures in a real browser (Chrome's `Input.dispatchTouchEvent`).
@@ -116,8 +126,7 @@ dark` is what keeps browsers' automatic dark modes (iOS, Chrome) from darkening 
 
 ## Known rough edges
 
-- Only the largest face gets sunglasses, and they aren't rotated to match a tilted head (the GIF
-  drawing has no rotation).
+- Only the largest face gets sunglasses.
 - BlazeFace short-range is made for faces that fill a good part of the photo; small faces in group
   shots or wide shots are often missed.
 - The GIF uses one 255-color palette for the whole animation, with no dithering, so smooth

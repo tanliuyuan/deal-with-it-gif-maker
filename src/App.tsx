@@ -14,7 +14,7 @@ import {
 import { makeGif, type Gif as GifFile } from "./makeGif";
 import { useOnResize } from "./useOnResize";
 import { isUnedited, NO_EDITS, renderEdited, samePhoto, type Edits } from "./photoEdits";
-import { defaultPlacement, placeOnEyes, type Placement } from "./placement";
+import { defaultPlacement, heightFor, measure, placeOnEyes, type Placement } from "./placement";
 import PhotoEditor from "./components/PhotoEditor";
 import SizePicker from "./components/SizePicker";
 import Sunglasses from "./components/Sunglasses";
@@ -23,9 +23,9 @@ import UploadedImage from "./components/UploadedImage";
 type FaceStatus = "idle" | "looking" | "found" | "none" | "failed";
 
 const FACE_STATUS_TEXT: Record<FaceStatus, string> = {
-  idle: "Drag the sunglasses into place. Drag a corner or pinch to resize them.",
+  idle: "Drag the sunglasses into place. Use the handles or pinch to resize and turn them.",
   looking: "Looking for a face…",
-  found: "Found a face! Drag the sunglasses, or pinch or drag a corner to resize.",
+  found: "Found a face! Drag to move. Use the handles or pinch to resize and turn.",
   none: "Couldn't find a face. Drag the sunglasses into place.",
   failed: "Couldn't look for a face. Drag the sunglasses into place.",
 };
@@ -78,13 +78,8 @@ function App() {
     const sunglasses = sunglassesRef.current;
     if (!last || last.width === size.width || !placement || !image || !sunglasses) return;
     const scale = size.width / last.width;
-    const photoBox = image.getBoundingClientRect();
-    const glassesBox = sunglasses.getBoundingClientRect();
-    setPlacement({
-      x: (glassesBox.left - photoBox.left) * scale,
-      y: (glassesBox.top - photoBox.top) * scale,
-      width: glassesBox.width * scale,
-    });
+    const now = measure(sunglasses, image.getBoundingClientRect());
+    setPlacement({ ...now, x: now.x * scale, y: now.y * scale, width: now.width * scale });
   });
   // The size the GIF is made at: the pick, or the next smaller one if the photo is too small for it.
   const sizeId = photoSize && closestAvailable(photoSize, gifSizeId);
@@ -219,7 +214,7 @@ function App() {
     const sunglasses = sunglassesRef.current;
     if (!image || !sunglasses || !photoSize || !sizeId || busy) return;
     const imageRect = image.getBoundingClientRect();
-    const sunglassesRect = sunglasses.getBoundingClientRect();
+    const where = measure(sunglasses, imageRect);
     const output = sizeFor(photoSize, sizeId);
     setIsCreatingGif(true);
     setError(null);
@@ -227,12 +222,7 @@ function App() {
     makeGif(
       image,
       sunglasses,
-      {
-        x: sunglassesRect.left - imageRect.left,
-        y: sunglassesRect.top - imageRect.top,
-        width: sunglassesRect.width,
-        height: sunglassesRect.height,
-      },
+      { ...where, height: heightFor(where.width) },
       imageRect.width,
       output,
     )

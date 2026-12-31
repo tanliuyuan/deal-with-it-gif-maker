@@ -4,7 +4,7 @@ import App from "./App";
 import { findEyes } from "./faceDetection";
 import { makeGif } from "./makeGif";
 import { renderEdited } from "./photoEdits";
-import { placeOnEyes } from "./placement";
+import { heightFor, placeOnEyes } from "./placement";
 import { resizeAll } from "./test/resizeObserver";
 
 // jsdom has no canvas or layout engine, and react-moveable needs both.
@@ -127,13 +127,14 @@ test("the sunglasses stay on the same spot when the photo changes size on screen
   vi.spyOn(screen.getByAltText("UploadedImage"), "getBoundingClientRect").mockReturnValue(
     box(10, 20, 240, 192),
   );
-  vi.spyOn(sunglasses, "getBoundingClientRect").mockReturnValue(box(130, 80, 200, 32));
+  vi.spyOn(sunglasses, "getBoundingClientRect").mockReturnValue(box(130, 80, 200, heightFor(200)));
 
   showPhotoAt(240, 192); // half the size
 
   expect(parseFloat(sunglasses.style.width)).toBeCloseTo(100);
   const [x, y] = sunglasses.style.transform.match(/-?[\d.]+/g)!.map(Number);
-  expect([x, y]).toEqual([60, 30]);
+  expect(x).toBeCloseTo(60);
+  expect(y).toBeCloseTo(30);
 });
 
 test("says so when there's no face", async () => {

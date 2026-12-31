@@ -1,9 +1,12 @@
-import type { GifJob, Pixels } from "./encodeGif";
+import { turnedSize, type GifJob, type Pixels } from "./encodeGif";
 import type { Size } from "./gifSize";
 import type { GifWorkerReply } from "./gifWorker";
 
-/** Where the sunglasses are, in pixels on the photo as shown in the editor. */
-export type Box = { x: number; y: number; width: number; height: number };
+/**
+ * Where the sunglasses are, in pixels on the photo as shown in the editor: their box before
+ * turning, and how far they're turned around its center, in radians clockwise.
+ */
+export type Box = { x: number; y: number; width: number; height: number; angle: number };
 
 /** A finished GIF: an object URL to show and download it, and its size in bytes. */
 export type Gif = { url: string; bytes: number };
@@ -77,6 +80,12 @@ export async function makeGif(
     width: Math.max(1, Math.round(sunglassesBox.width * scale)),
     height: Math.max(1, Math.round(sunglassesBox.height * scale)),
   };
+  // The encoder works with the box the turned sunglasses fit in, centered on the same spot.
+  const turned = turnedSize(glassesSize, sunglassesBox.angle);
+  const center = {
+    x: (sunglassesBox.x + sunglassesBox.width / 2) * scale,
+    y: (sunglassesBox.y + sunglassesBox.height / 2) * scale,
+  };
   const job: GifJob = {
     // GIFs have no partial transparency, so transparent parts of a photo become white.
     background: pixels(photo, output, "white"),
@@ -87,8 +96,9 @@ export async function makeGif(
       height: sunglasses.naturalHeight,
     }),
     glassesSize,
-    x: sunglassesBox.x * scale,
-    tops: slideTops(sunglassesBox.y * scale, glassesSize.height),
+    angle: sunglassesBox.angle,
+    x: center.x - turned.width / 2,
+    tops: slideTops(center.y - turned.height / 2, turned.height),
     frameMs: FRAME_MS,
   };
   const bytes = await encodeInWorker(job);

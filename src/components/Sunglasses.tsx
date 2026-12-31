@@ -1,15 +1,21 @@
 import { forwardRef, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import Moveable from "react-moveable";
-import { pinch, type Placement, type Point } from "../placement";
+import { measure, pinch, type Placement, type Point } from "../placement";
+
+/** Puts the sunglasses element where a placement says. */
+function place(el: HTMLElement, p: Placement) {
+  el.style.width = `${p.width}px`;
+  el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.angle}rad)`;
+}
 
 type Props = {
   /** Where to put the sunglasses. Null hides them until the photo has loaded. */
   placement: Placement | null;
-  /** Called when the person starts dragging or resizing them. */
+  /** Called when the person starts dragging, resizing or turning them. */
   onUserMove: () => void;
   /**
-   * Where a two-finger pinch resizes them: the photo, so the fingers don't have to land on the
+   * Where a two-finger pinch resizes and turns them: the photo, so the fingers don't have to land on the
    * sunglasses themselves. Its top-left corner must be where the sunglasses are positioned from.
    */
   pinchArea: RefObject<HTMLElement | null>;
@@ -29,12 +35,11 @@ const Sunglasses = forwardRef<HTMLImageElement, Props>(
     useLayoutEffect(() => {
       const el = target.current;
       if (!el || !placement) return;
-      el.style.width = `${placement.width}px`;
-      el.style.transform = `translate(${placement.x}px, ${placement.y}px)`;
+      place(el, placement);
       moveableRef.current?.updateRect();
     }, [placement, target]);
 
-    // Pinching anywhere on the photo resizes the sunglasses. Moveable's own pinch only works when
+    // Pinching anywhere on the photo resizes the sunglasses, and twisting turns them. Moveable's own pinch only works when
     // both fingers start on the sunglasses, which are often too small for that.
     useEffect(() => {
       const area = pinchArea.current;
@@ -54,10 +59,8 @@ const Sunglasses = forwardRef<HTMLImageElement, Props>(
         // The second finger is down: take over from any one-finger drag Moveable started.
         moveableRef.current?.stopDrag();
         const ids = [...touches.keys()] as [number, number];
-        const box = el.getBoundingClientRect();
-        const areaBox = area.getBoundingClientRect();
         gesture = {
-          start: { x: box.left - areaBox.left, y: box.top - areaBox.top, width: box.width },
+          start: measure(el, area.getBoundingClientRect()),
           from: [touches.get(ids[0])!, touches.get(ids[1])!],
           ids,
         };
@@ -69,9 +72,7 @@ const Sunglasses = forwardRef<HTMLImageElement, Props>(
         const el = target.current;
         if (!gesture || !el) return;
         const to: [Point, Point] = [touches.get(gesture.ids[0])!, touches.get(gesture.ids[1])!];
-        const next = pinch(gesture.start, gesture.from, to);
-        el.style.width = `${next.width}px`;
-        el.style.transform = `translate(${next.x}px, ${next.y}px)`;
+        place(el, pinch(gesture.start, gesture.from, to));
         moveableRef.current?.updateRect();
       };
       const up = (e: PointerEvent) => {
@@ -101,15 +102,24 @@ const Sunglasses = forwardRef<HTMLImageElement, Props>(
             target={target}
             draggable={true}
             scalable={true}
+            rotatable={true}
             keepRatio={true}
+            // Turning snaps to level within a few degrees, so straight is easy to get back to.
+            snappable={true}
+            snapRotationDegrees={[0, 180]}
+            snapRotationThreshold={5}
             origin={false}
             renderDirections={["nw", "ne", "sw", "se"]}
             onDragStart={onUserMove}
             onScaleStart={onUserMove}
+            onRotateStart={onUserMove}
             onDrag={(e) => {
               e.target.style.transform = e.transform;
             }}
             onScale={(e) => {
+              e.target.style.transform = e.drag.transform;
+            }}
+            onRotate={(e) => {
               e.target.style.transform = e.drag.transform;
             }}
           />
