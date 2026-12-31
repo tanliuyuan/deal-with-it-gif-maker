@@ -1,5 +1,5 @@
 import { GifReader } from "omggif";
-import { encodeGif, mergeFrames, type GifJob, type Pixels } from "./encodeGif";
+import { encodeGif, mergeFrames, turnedSize, type GifJob, type Pixels } from "./encodeGif";
 import { FRAME_MS, HOLD_FRAMES, SLIDE_FRAMES, slideTops } from "./makeGif";
 
 // A 64×48 test "photo": a smooth gradient, so it has lots of colors like a real one.
@@ -27,6 +27,7 @@ const job = (overrides: Partial<GifJob> = {}): GifJob => ({
   background: photo(),
   sunglasses: glasses(),
   glassesSize: { width: 12, height: 4 },
+  angle: 0,
   x: 26,
   tops: slideTops(20, 4),
   frameMs: FRAME_MS,
@@ -146,4 +147,40 @@ test("the sunglasses are scaled up pixel by pixel, without a big canvas", () => 
   expect(pixel(last, 64, 26 + 23, 27)).not.toEqual(black); // bottom-right corner
   expect(pixel(last, 64, 26 + 24, 24)).not.toEqual(black);
   expect(pixel(last, 64, 30, 28)).not.toEqual(black);
+});
+
+test("the box turned sunglasses fit in", () => {
+  expect(turnedSize({ width: 12, height: 4 }, 0)).toEqual({ width: 12, height: 4 });
+  expect(turnedSize({ width: 12, height: 4 }, Math.PI / 2)).toEqual({ width: 4, height: 12 });
+  // 45°: (12 + 4) / √2 ≈ 11.3 each way, rounded up.
+  expect(turnedSize({ width: 12, height: 4 }, Math.PI / 4)).toEqual({ width: 12, height: 12 });
+});
+
+test("turned sunglasses are drawn turned", () => {
+  // A quarter turn: the 12×4 sunglasses stand 4 wide and 12 tall in a 4×12 box at (30, 10).
+  const turned = job({ angle: Math.PI / 2, x: 30, tops: slideTops(10, 12) });
+  const { frames } = play(encodeGif(turned));
+  const last = frames[frames.length - 1].pixels;
+  const black = [0, 0, 0];
+  // The image's transparent corners are now the box's corners.
+  for (const [x, y] of [
+    [30, 10],
+    [33, 10],
+    [30, 21],
+    [33, 21],
+  ])
+    expect(pixel(last, 64, x, y)).not.toEqual(black);
+  expect(pixel(last, 64, 31, 10)).toEqual(black);
+  expect(pixel(last, 64, 30, 15)).toEqual(black);
+  expect(pixel(last, 64, 33, 20)).toEqual(black);
+  // Nothing outside the 4×12 box.
+  expect(pixel(last, 64, 29, 15)).not.toEqual(black);
+  expect(pixel(last, 64, 34, 15)).not.toEqual(black);
+  expect(pixel(last, 64, 31, 22)).not.toEqual(black);
+});
+
+test("not turning gives the same GIF as before turning existed", () => {
+  const level = encodeGif(job());
+  const tiny = encodeGif(job({ angle: 1e-12 }));
+  expect(tiny).toEqual(level);
 });

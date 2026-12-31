@@ -15,15 +15,29 @@ export type GifJob = {
    * scaled to `glassesSize` here, not on a canvas, so a big GIF never needs a huge canvas.
    */
   sunglasses: Pixels;
-  /** The sunglasses' size in the GIF, in whole GIF pixels. */
+  /** The sunglasses' size in the GIF before turning, in whole GIF pixels. */
   glassesSize: { width: number; height: number };
-  /** The sunglasses' left edge, in GIF pixels. */
+  /** How far the sunglasses are turned around their center, in radians clockwise. */
+  angle: number;
+  /** The left edge of the box the turned sunglasses fit in (`turnedSize`), in GIF pixels. */
   x: number;
-  /** The sunglasses' top edge in each frame, in GIF pixels. */
+  /** That box's top edge in each frame, in GIF pixels. */
   tops: number[];
   /** How long each frame shows, in milliseconds. */
   frameMs: number;
 };
+
+/** The size of the box that something `size` big fits in once turned by `angle` radians. */
+export function turnedSize(size: { width: number; height: number }, angle: number) {
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  // Rounded to a millionth first, so a quarter turn of 12×4 is 4×12, not 5×13.
+  const whole = (n: number) => Math.max(1, Math.ceil(Math.round(n * 1e6) / 1e6));
+  return {
+    width: whole(size.width * cos + size.height * sin),
+    height: whole(size.width * sin + size.height * cos),
+  };
+}
 
 /** GIF disposal method "do not dispose": the next frame draws on top of this one. */
 const KEEP = 1;
@@ -44,12 +58,13 @@ export function encodeGif({
   background,
   sunglasses,
   glassesSize,
+  angle,
   x,
   tops,
   frameMs,
 }: GifJob): Uint8Array {
   const { width, height } = background;
-  const { width: glassesWidth, height: glassesHeight } = glassesSize;
+  const { width: glassesWidth, height: glassesHeight } = turnedSize(glassesSize, angle);
   const sx = Math.round(x);
   const rows = (top: number) => ({
     from: Math.max(0, Math.round(top)),
@@ -67,22 +82,26 @@ export function encodeGif({
   const palette = [...photoPalette, ...glassesPalette, [0, 0, 0]];
   const transparentIndex = palette.length - 1;
 
-  // The sunglasses at their size in the GIF, as palette indexes, or -1 where they're transparent.
-  // Each pixel takes the nearest pixel of the image, like a canvas with smoothing off, so the pixel
-  // art stays crisp.
+  // The sunglasses at their size in the GIF and turned, as palette indexes, or -1 where they're
+  // transparent. Each pixel takes the nearest pixel of the image, like a canvas with smoothing off,
+  // so the pixel art stays crisp.
   const scaled = new Int16Array(glassesWidth * glassesHeight);
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
   for (let gy = 0; gy < glassesHeight; gy++) {
-    const row = Math.min(
-      sunglasses.height - 1,
-      Math.floor(((gy + 0.5) * sunglasses.height) / glassesHeight),
-    );
     for (let gx = 0; gx < glassesWidth; gx++) {
-      const column = Math.min(
-        sunglasses.width - 1,
-        Math.floor(((gx + 0.5) * sunglasses.width) / glassesWidth),
-      );
+      // This pixel's center, from the center of the box, turned back to where it is on the image.
+      const dx = gx + 0.5 - glassesWidth / 2;
+      const dy = gy + 0.5 - glassesHeight / 2;
+      const u = (dx * cos + dy * sin) / glassesSize.width + 0.5;
+      const v = (dy * cos - dx * sin) / glassesSize.height + 0.5;
+      const column = Math.floor(u * sunglasses.width);
+      const row = Math.floor(v * sunglasses.height);
+      const inside =
+        column >= 0 && column < sunglasses.width && row >= 0 && row < sunglasses.height;
       const i = row * sunglasses.width + column;
-      scaled[gy * glassesWidth + gx] = sunglasses.data[i * 4 + 3] >= 128 ? glasses[i] : -1;
+      scaled[gy * glassesWidth + gx] =
+        inside && sunglasses.data[i * 4 + 3] >= 128 ? glasses[i] : -1;
     }
   }
 

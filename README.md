@@ -14,9 +14,10 @@ Your photo never leaves your browser. See [Your photo stays on your device](#you
    mirror it, or crop it: drag the box or its handles, or pick **Square** (handy for emoji). Click
    **Done** to use it or **Cancel** to go back. Edits always start from your original photo, so
    changing your mind doesn't lose quality.
-3. **Check the sunglasses.** The app finds the face and puts the sunglasses on the eyes by itself. If
-   it gets them wrong, or can't find a face, drag them into place and drag a corner handle to resize
-   them.
+3. **Check the sunglasses.** The app finds the face and puts the sunglasses on the eyes by itself,
+   tilted to match the head. If it gets them wrong, or can't find a face, drag them into place, drag
+   a corner handle to resize them, or drag the handle above them to turn them (they snap to level).
+   On a phone, pinch anywhere on the photo to resize them, and twist two fingers to turn them.
 4. **Pick a GIF size.** The editor always shows your photo big; the size only applies to the GIF:
 
    | Size     | Longest side | Good for                                                                    |
