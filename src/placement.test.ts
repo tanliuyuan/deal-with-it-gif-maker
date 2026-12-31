@@ -36,21 +36,12 @@ test("scales with the distance between the eyes", () => {
   expect(far.width).toBeCloseTo(near.width * 3);
 });
 
-test("a level head gets level sunglasses", () => {
-  expect(placeOnEyes({ left: { x: 0.4, y: 0.5 }, right: { x: 0.6, y: 0.5 } }, 100, 100).angle).toBe(
-    0,
-  );
-});
-
-test("a tilted head gets sunglasses turned to match, with a lens over each eye", () => {
-  // Right eye 20px lower than the left, 40px apart: tilted about 26.6° clockwise.
+test("a tilted head still gets level sunglasses, centered between the eyes", () => {
   const p = placeOnEyes({ left: { x: 0.3, y: 0.4 }, right: { x: 0.7, y: 0.6 } }, 100, 100);
-  expect(p.angle).toBeCloseTo(Math.atan2(20, 40));
+  expect(p.angle).toBe(0);
   const lenses = lensCenters(p);
-  expect(lenses.left.x).toBeCloseTo(30);
-  expect(lenses.left.y).toBeCloseTo(40);
-  expect(lenses.right.x).toBeCloseTo(70);
-  expect(lenses.right.y).toBeCloseTo(60);
+  expect((lenses.left.x + lenses.right.x) / 2).toBeCloseTo(50);
+  expect(lenses.left.y).toBeCloseTo(50);
 });
 
 test("the default spot is centered and inside the photo", () => {

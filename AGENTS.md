@@ -68,7 +68,9 @@ Read `README.md` first for what the app does and how to run it.
 - When the photo loads, `App.tsx` shows the sunglasses in a default spot, then lazily imports
   `src/faceDetection.ts`, which runs MediaPipe's face detector (BlazeFace short-range) on the
   full-size photo and returns the two eye keypoints of the largest face. `src/placement.ts` turns
-  those into a size, position and angle (a tilted head gets tilted sunglasses). A result that arrives after the person has dragged the sunglasses,
+  those into a size and position. They're always placed level: BlazeFace's eye points are too
+  coarse to tilt them reliably (a few pixels off is several degrees on a small face), so turning is
+  left to the person. A result that arrives after the person has dragged the sunglasses,
   or after they picked another photo, is ignored.
 - The MediaPipe engine (`vision_wasm_internal.wasm`, ~3 MB compressed) and the model
   (`src/assets/blaze_face_short_range.tflite`) are bundled by Vite and served from this site. Don't

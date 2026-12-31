@@ -39,25 +39,25 @@ export const centerOf = (p: Placement): Point => ({
   y: p.y + heightFor(p.width) / 2,
 });
 
-/** Sizes, turns and positions the sunglasses so each lens sits over an eye. */
+/**
+ * Sizes and positions the sunglasses so the point between the lenses sits between the eyes. They're
+ * always placed level: the detector's eye points aren't precise enough to tilt them well, so turning
+ * is left to the person.
+ */
 export function placeOnEyes(eyes: Eyes, photoWidth: number, photoHeight: number): Placement {
   const left = { x: eyes.left.x * photoWidth, y: eyes.left.y * photoHeight };
   const right = { x: eyes.right.x * photoWidth, y: eyes.right.y * photoHeight };
-  const { width, height, leftLensX, rightLensX, lensCenterY } = SUNGLASSES_IMAGE;
+  const { leftLensX, rightLensX, lensCenterY } = SUNGLASSES_IMAGE;
 
-  // Scale so the lens-to-lens distance matches the eye-to-eye distance, and turn with the head.
+  // Scale so the lens-to-lens distance matches the eye-to-eye distance.
   const scale = Math.hypot(right.x - left.x, right.y - left.y) / (rightLensX - leftLensX);
-  const angle = Math.atan2(right.y - left.y, right.x - left.x);
   const middle = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
-  // The point between the lenses, measured from the image's center, turned with the sunglasses.
-  const lenses = turn(
-    {
-      x: ((leftLensX + rightLensX) / 2 - width / 2) * scale,
-      y: (lensCenterY - height / 2) * scale,
-    },
-    angle,
-  );
-  return centeredAt({ x: middle.x - lenses.x, y: middle.y - lenses.y }, width * scale, angle);
+  return {
+    x: middle.x - ((leftLensX + rightLensX) / 2) * scale,
+    y: middle.y - lensCenterY * scale,
+    width: SUNGLASSES_IMAGE.width * scale,
+    angle: 0,
+  };
 }
 
 /** Where the sunglasses start when there's no face to put them on: centered, a third of the way down. */
